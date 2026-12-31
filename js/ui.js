@@ -1,0 +1,195 @@
+import { CFG, DAYS, ITEMS, USERS, MEMOS, FOUND, REVIEWS, FILES, STEPS, CHATTER } from './data.js';
+import { newGame, tick, dispatch, fmt, ticket, live, open, visitor, canLeave, slaLeft, backLeft, met, benchWaiting } from './game.js';
+
+const $ = id => document.getElementById(id);
+const RING = ['office', 'desk', 'storage'];
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const btn = (act, arg, html, cls = '', dis = false) => `<button class="${cls}" data-act="${act}" data-arg="${esc(arg ?? '')}"${dis ? ' disabled' : ''}>${html}</button>`;
+const win = (title, body, cls = '') => `<section class="win ${cls}"><header><b>${title}</b>${btn('shut', '', '&times;', 'x').replace('<button', '<button aria-label="Close window"')}</header><div class="body">${body}</div></section>`;
+let S, last = 0, muted = false, audio;
+
+/* ---------- saving: remembers the next day to play, in this browser only ---------- */
+const KEY = 'helpless-desk';
+const load = () => { try { const d = JSON.parse(localStorage.getItem(KEY)); return d?.v === 1 && DAYS[d.day] && Array.isArray(d.week) ? d : null; } catch { return null; } };
+const store = (day, week) => { try { localStorage.setItem(KEY, JSON.stringify({ v: 1, day, week })); } catch {} };
+const fresh = () => { const d = load(); return newGame(undefined, d?.day ?? 0, d?.week ?? []); };
+
+/* ---------- monitor ---------- */
+const APPS = [['tickets', 'Tickets'], ['remote', 'Remote access'], ['email', 'Email'], ['chat', 'Chat']];
+function monitor() {
+  if (S.phase === 'title') return `<div class="boot"><h1>The Help(less) Desk</h1><p>start "Day ${S.day + 1}.exe"<i></i></p>${btn('begin', '', S.day ? `Continue day ${S.day + 1}` : 'Clock in', 'big')}<div class="skip"><span>Testing shortcut, jump to day</span>${DAYS.map((_, i) => btn('jump', i, i + 1)).join('')}</div></div>`;
+  if (S.phase === 'memo') return letter(MEMOS[S.day], btn('start', '', 'Start the day', 'big'));
+  if (S.phase === 'end') return ending();
+  const chats = S.chat.filter(m => !m.read).length, idle = S.tickets.filter(t => t.status === 'open' && t.fixed && S.session + S.app !== t.id + 'remote');
+  const unread = open(S).filter(t => !t.read).length;
+  return `<nav class="icons">${APPS.map(([id, n]) => btn('app', id, `<img src="art/icon-${id}.png" alt=""><span>${n}</span>${id === 'tickets' && unread ? `<em class="${open(S).some(t => !t.read && !t.late && t.warned) ? 'hot' : ''}">${unread}</em>` : id === 'chat' && chats ? `<em>${chats}</em>` : id === 'remote' && idle.length ? `<em class="${idle.some(t => t.nagged) ? 'hot' : ''}">!</em>` : ''}`, S.app === id ? 'on' : '')).join('')}</nav>
+  ${S.app ? ({ tickets, remote, email: () => locked('Email', 'Your mailbox is being created. Estimated time: 2 weeks.', 'You will be notified by email.'), chat })[S.app]() : ''}${toast()}
+  <footer><span>${DAYS[S.day].pile ? 'Tasks' : 'Tickets'} <b>${S.done} / ${DAYS[S.day].quota}</b></span>${DAYS[S.day].pile ? `<span>Computers <b>${S.imaged} / ${DAYS[S.day].image}</b></span>` : ''}<span>Write-ups <b class="${S.strikes ? 'bad' : ''}">${S.strikes} / ${CFG.strikes}</b></span>${canLeave(S) ? btn('leave', '', 'Clock out', 'go') : DAYS[S.day].stay && met(S) ? `<span>Favor <b>${S.extra % CFG.favor} / ${CFG.favor}</b></span>` : ''}<time id="clock">${fmt(S.clock)}</time></footer>`;
+}
+const letter = (m, foot) => `<section class="win letter"><header><b>${m.subject}</b></header><div class="body"><img src="art/face-${m.face}.png" alt=""><div><p class="from">From ${m.from}</p>${m.body.map(p => `<p>${p}</p>`).join('')}${m.fresh ? `<p class="fresh">${m.fresh}</p>` : ''}${foot}</div></div></section>`;
+const locked = (t, a, b) => win(t, `<div class="empty"><h2>${a}</h2><p>${b}</p></div>`);
+
+const TEAM = { brett: 'Brett', toshi: 'Toshi', kenny: 'Kenny', darius: 'Darius', bridget: 'Bridget', sherman: 'Sherman' };
+const toast = () => S.toast ? btn('chat', S.toast.who, `<img src="art/face-${S.toast.who}.png" alt=""><span><b>${TEAM[S.toast.who]}</b><i>${esc(S.toast.text)}</i></span>`, 'toast') : '';
+// Read only: earlier days come from the script, today's messages from S.chat.
+function chat() {
+  const all = [...CHATTER.slice(0, S.day).flatMap((d, i) => d.map(m => ({ ...m, day: i + 1, read: true }))), ...S.chat.map(m => ({ ...m, day: S.day + 1 }))];
+  const last = Object.keys(TEAM).map(w => [w, all.findLastIndex(m => m.who === w)]).filter(x => x[1] >= 0).sort((a, b) => b[1] - a[1]);
+  const rows = last.map(([w, i]) => btn('chat', w, `<b>${TEAM[w]}</b><span>${esc(all[i].text)}</span>`, `row ${all.some(m => m.who === w && !m.read) ? 'new' : ''} ${S.chatWith === w ? 'on' : ''}`)).join('');
+  const msgs = all.filter(m => m.who === S.chatWith).map(m => `<div class="msg"><small>Day ${m.day}, ${fmt(m.at)}</small><p>${esc(m.text)}</p></div>`).join('');
+  return win('Chat', `<div class="queue people">${rows}</div><article class="talk"><div class="msgs">${msgs || '<h2>No messages yet</h2><p>Someone will want something soon.</p>'}</div><p class="noreply">You can read, but not reply. Your chat license is waiting for approval.</p></article>`, 'split');
+}
+const back = t => t.reported ? 'They told Bridget' : `Close within ${Math.max(0, Math.ceil(backLeft(S, t)))} min`;
+const sla = t => t.fixed ? back(t) : t.late ? 'SLA missed' : `Open within ${Math.max(0, Math.ceil(slaLeft(S, t)))} min`;
+function tickets() {
+  const list = live(S), t = S.sel && ticket(S, S.sel);
+  const tag = t => t.status === 'done' ? t.how : t.status === 'failed' ? 'Missed' : t.item ? `Pickup ${fmt(t.pickup)}` : t.reopened && !t.fixed ? 'Reopened' : 'Open';
+  const rows = [...list].reverse().map(t => btn('open', t.id, `<b>${t.urgent ? '<u>URGENT</u> ' : ''}${t.title}</b><span>${t.id} · ${tag(t)}</span>${t.status === 'open' && (!t.read || t.fixed) ? `<span class="sla${(t.fixed ? t.nagged : t.warned) ? ' hot' : ''}" data-sla="${t.id}">${sla(t)}</span>` : ''}`, `row ${t.status} ${t.read || t.status !== 'open' ? '' : 'new'} ${S.sel === t.id ? 'on' : ''}`)).join('');
+  let d = `<div class="empty"><h2>${list.length ? 'Pick a ticket' : 'No tickets yet'}</h2><p>${list.length ? 'Read it, then decide what it needs.' : 'Enjoy it.'}</p></div>`;
+  if (t && S.dir) d = directory(t);
+  else if (t) d = `<h2>${t.title}</h2>${t.claim ? '' : `<p class="from">${t.user.name}, ${t.user.dept}</p>`}<p>${esc(t.text)}</p>` + (
+    t.status === 'done' ? `<p class="stamp ok">${t.how}</p>` : t.status === 'failed' ? '<p class="stamp no">Missed</p>' :
+    t.item ? `<dl><dt>Needs</dt><dd>${ITEMS[t.item]}</dd><dt>Pickup</dt><dd>${fmt(t.pickup)} today</dd>${t.approval ? `<dt>Approved by</dt><dd>${t.approval}</dd>` : ''}</dl><p class="from">${t.visit === 'here' ? 'They are at your desk now.' : t.approval ? 'If this is approved, have it ready when they arrive.' : 'Get it from storage and hand it over when they arrive.'}</p>${DAYS[S.day].approvals ? `<p class="acts">${btn('deny', t.id, 'Deny request')}</p>` : ''}` :
+    t.claim ? claim(t) + `<p class="acts">${btn('dir', '', 'Open directory')}</p><p class="acts">${btn('reset', t.id, 'Reset password', 'go', S.down)}${btn('deny', t.id, 'Deny request')}</p>${S.down ? '<p class="from">No internet. Resets are offline until 11:45.</p>' : ''}` :
+    `<p class="acts">${btn('remote', t.id, 'Remote in', 'go')}${btn('close', t.id, 'Close ticket')}</p>`);
+  return win('Ticket queue', `<div class="queue">${rows || ''}</div><article>${d}</article>`, 'split');
+}
+
+const claim = t => `<dl><dt>Name</dt><dd>${t.claim.name}</dd><dt>Dept</dt><dd>${t.claim.dept}</dd><dt>Badge</dt><dd>${t.claim.badge}</dd></dl>`;
+const directory = t => S.down ? `<div class="empty"><h2>No internet</h2><p>The staff directory cannot be reached. Try these steps:</p><ul><li>Check the network cable</li><li>Restart the router</li><li>Wait until 11:45, like Sherman said</li></ul><p class="acts">${btn('dir', '', 'Back')}</p></div>` : `<p class="cmp">Request: <b>${t.claim.name}</b>, ${t.claim.dept}, badge <b>${t.claim.badge}</b></p>
+  <table><thead><tr><th>Name<th>Department<th>Badge</thead>${[...USERS].sort((a, b) => a.name.localeCompare(b.name)).map(u => `<tr><td>${u.name}<td>${u.dept}<td>${u.badge}`).join('')}</table>
+  <p class="acts">${btn('reset', t.id, 'Reset password', 'go')}${btn('deny', t.id, 'Deny request')}${btn('dir', '', 'Back')}</p>`;
+const TOOLS = { virus: 'Run virus scan', browser: 'Update browser', printer: 'Print queue', disk: 'Clean up disk' };
+const RUN = { virus: 'Scanning', browser: 'Updating browser', printer: 'Restarting printer' };
+
+function remote() {
+  if (S.down) return win('Remote access', '<div class="empty"><h2>No connection</h2><p>The network is down until 11:45. Sherman is aware. Sherman is the reason.</p></div>');
+  const t = S.session && ticket(S, S.session);
+  if (!t || t.status !== 'open') return win('Remote access', '<div class="empty"><h2>Not connected</h2><p>Open a ticket and choose Remote in.</p></div>');
+  const pc = t.pc, run = pc.phase === 'run';
+  let mid = '';
+  if (run) mid = `<div class="dlg"><h3>${RUN[pc.tool]}</h3><p id="file">&nbsp;</p><div class="bar"><i id="bar" style="width:${pc.p * 100}%"></i></div></div>`;
+  else if (pc.phase === 'offer') mid = `<div class="dlg"><h3>Browser update</h3><p>A new version may be available.</p><label><input type="checkbox" id="bonus" data-act="bonus"${pc.bonus ? ' checked' : ''}> Also install the Weather Pal toolbar and its partners</label><p class="acts">${btn('update', '', 'Update', 'go')}${btn('cancel', '', 'Cancel')}</p></div>`;
+  else if (pc.phase === 'threats') mid = `<div class="dlg"><h3>${pc.threats.length} threat${pc.threats.length > 1 ? 's' : ''} found</h3>${pc.threats.map(f => `<p class="threat"><code>${f}</code>${btn('quarantine', f, 'Quarantine')}</p>`).join('')}</div>`;
+  else if (pc.phase === 'nothing') mid = `<div class="dlg"><h3>${pc.msg}</h3><p>Whatever is wrong, it is not that.</p>${btn('cancel', '', 'OK')}</div>`;
+  else if (pc.phase === 'queue') mid = `<div class="dlg list"><h3>Print queue</h3>${pc.jobs.map((j, i) => `<p><span>${j.name}<small>${j.stuck ? j.why ?? 'Jammed' : 'Waiting'}</small></span>${btn('job', i, 'Cancel')}</p>`).join('')}<div class="acts">${btn('update', '', 'Restart printer', 'go')}${btn('cancel', '', 'Back')}</div></div>`;
+  else if (pc.phase === 'files') mid = `<div class="dlg list"><h3>Largest files</h3>${pc.files.map((f, i) => `<p><span>${f.name}</span>${btn('file', i, 'Delete')}</p>`).join('')}</div>`;
+  else if (t.fixed) mid = `<div class="dlg good"><h3>All fixed</h3><p>${t.user.name} is typing "thank".</p><p class="back" data-sla="${t.id}">${back(t)}</p>${btn('close', t.id, 'Close ticket', 'go')}</div>`;
+  else if (pc.need.virus) mid = '<div class="files">' + ['payment_required', 'payment_required (2)', 'novel.locked', 'READ_ME_OR_ELSE'].map(f => `<span>${f}</span>`).join('') + '</div>';
+  else if (pc.need.browser) mid = '<div class="dlg old"><h3>This browser is not supported</h3><p>You are 11 versions behind. The page is trying its best.</p></div>';
+  else if (pc.need.printer) mid = `<div class="dlg"><h3>Printer: busy</h3><p>${pc.jobs.length} jobs in the queue. The printer is humming.</p></div>`;
+  else if (pc.need.disk) mid = '<div class="dlg"><h3>Disk full</h3><p>0 bytes free. Your report was not saved. Neither was the other one.</p></div>';
+  const pops = pc.popups.map(p => `<div class="pop h${p.hue}${p.left ? ' l' : ''}" style="left:${p.x}%;top:${p.y}%"><header>${btn('pop', p.id, '&times;', 'x').replace('<button', '<button aria-label="Close pop-up"')}</header><b>${p.ad}</b>${btn('bait', '', 'Claim now')}</div>`).join('');
+  return win(`Connected to ${t.user.name}`, `<div class="tools"><p><b>${t.title}</b></p>${DAYS[S.day].tools.map(k => btn('tool', k, TOOLS[k], '', run)).join('')}<p class="from">Pop-ups: close them all, then turn on the blocker.</p>${btn('open', t.id, 'Back to ticket')}</div><div class="pc">${mid}<div class="blocker">Pop-up blocker: <b>${pc.need.blocker ? 'off' : 'on'}</b>${pc.need.blocker ? btn('blocker', '', 'Turn on') : ''}</div>${pops}</div>`, 'split rem');
+}
+function ending() {
+  const e = S.end, ok = e.result === 'pass', q = DAYS[S.day].quota, last = S.day === DAYS.length - 1, friday = S.day % 5 === 4, monday = S.day - S.day % 5, r = REVIEWS[S.day];
+  const m = ok ? { from: 'Bridget, Help Desk Manager', face: 'bridget', subject: r.subject, body: [r.body, S.strikes ? 'We should talk about the write-ups. Not now. I will ambush you.' : S.log.length ? 'Your write-ups went missing. You are welcome.' : 'No write-ups. I have nothing to put in that box, so I drew a cat.'] }
+    : { from: 'Brooke, Human Resources', face: 'brooke', subject: 'Your exit interview', body: [e.why, 'We are letting you go, and we thank you for your hours. The position reopens Monday. You are welcome to apply, as nobody will remember this.'] };
+  const sum = k => S.week.reduce((n, d) => n + d[k], 0);
+  return letter(m, `<dl><dt>${DAYS[S.day].pile ? 'Tasks done' : 'Tickets closed'}</dt><dd>${S.done} of ${q}${DAYS[S.day].pile ? `, with ${S.imaged} computers` : ''}</dd><dt>Write-ups</dt><dd>${S.strikes}</dd>${ok && friday && S.week.length === 5 ? `<dt>Whole week</dt><dd>${sum('done')} ${DAYS[S.day].pile ? 'tasks' : 'tickets'}, ${sum('strikes')} write-ups</dd>` : `<dt>Clocked out</dt><dd>${fmt(e.clock)}</dd>`}</dl>${S.log.length ? `<ul>${S.log.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}${ok && last ? `<p class="from">Week ${DAYS.length / 5 + 1} is still being built.</p>` : ''}${ok && !last ? btn('next', S.day + 1, friday ? `Start week ${(S.day + 1) / 5 + 1}` : `Go to day ${S.day + 2}`, 'big') : btn('next', monday, ok ? 'Play the week again' : 'Restart the week', 'big')}`);
+}
+
+/* ---------- the room ---------- */
+function render() {
+  S.dirty = false;
+  const f = document.activeElement?.dataset ?? {}, key = f.act && [f.act, f.arg];
+  const sc = document.querySelector('#screen .queue')?.scrollTop;
+  $('screen').innerHTML = monitor();
+  const sc2 = document.querySelector('#screen .queue'); if (sc2 && sc && S.phase === 'day') sc2.scrollTop = sc;
+  const ms = document.querySelector('.msgs'); if (ms) ms.scrollTop = ms.scrollHeight;
+  for (const b of document.querySelectorAll('[data-item]')) { b.classList.toggle('out', S.held === b.dataset.item); b.disabled = S.phase !== 'day'; }
+  const v = visitor(S), t = v && ticket(S, v.id);
+  $('visitor').hidden = !v;
+  if (v) {
+    $('visitor').className = v.gone > 0 ? 'bye' : '';
+    const src = `art/user-${t.user.art}.png`; if ($('vimg').getAttribute('src') !== src) $('vimg').src = src;
+    $('vimg').alt = t.user.name; $('bubble').textContent = v.say || `Hi, ${t.user.name.split(' ')[0]} from ${t.user.dept}. I'm here for my ${ITEMS[t.item].toLowerCase()}.`;
+  }
+  $('held').hidden = !S.held; if (S.held) { $('himg').src = `art/item-${S.held}.png`; $('hname').textContent = S.heldPc ? `Holding: old computer ${S.heldPc.tag}` : `Holding: ${ITEMS[S.held].toLowerCase()}`; }
+  storage();
+  $('notes').innerHTML = S.notes.map(n => `<p class="${n.kind}">${n.face ? `<img src="art/face-${n.face}.png" alt="">` : ''}<span>${esc(n.text)}</span></p>`).join('');
+  $('notes').className = S.view === 'storage' ? 'high' : '';
+  $('pause').hidden = !S.paused;
+  $('edges').hidden = S.phase !== 'day';
+  $('today').textContent = `Today: ${DAYS[S.day].quota} ${DAYS[S.day].pile ? 'tasks' : 'tickets'}`; $('rules').textContent = DAYS[S.day].rules;
+  $('found').hidden = !FOUND[S.day] || S.phase === 'title'; $('found').textContent = FOUND[S.day] ?? '';
+  const c = RING.indexOf(S.view), nag = open(S).some(t => t.fixed ? t.nagged && !t.reported : !t.read && t.warned && !t.late), names = { office: 'Office floor', desk: nag ? 'Desk: hurry' : 'Desk', storage: benchWaiting(S) ? 'Storage: ready' : 'Storage' };
+  $('goL').lastElementChild.textContent = names[RING[(c + 2) % 3]]; $('goR').lastElementChild.textContent = names[RING[(c + 1) % 3]];
+  RING.forEach((id, i) => {
+    const el = $('v-' + id), pos = (i - c + 4) % 3 - 1, old = +(el.dataset.pos ?? pos);
+    el.style.transition = Math.abs(pos - old) > 1 ? 'none' : ''; el.style.transform = `translateX(${pos * 100}%)`; el.dataset.pos = pos; el.inert = pos !== 0;
+  });
+  if (key && !document.activeElement?.dataset?.act) [...document.querySelectorAll('[data-act]')].find(b => b.dataset.act === key[0] && (b.dataset.arg ?? '') === (key[1] ?? ''))?.focus({ preventScroll: true });
+}
+function storage() {
+  const on = !!DAYS[S.day].pile, live = S.phase === 'day';
+  $('imaging').hidden = !on; $('stock').hidden = !on; if (!on) return;
+  $('stock').textContent = `${S.stock - (S.held === 'computer' ? 1 : 0)} ready`;
+  $('pile').disabled = !live; $('pile').classList.toggle('out', !S.pile.length); $('left').textContent = S.pile.length ? `${S.pile.length} left` : 'All gone';
+  S.bench.forEach((b, i) => {
+    const sticker = b.pc ? `<p class="tag">${b.pc.tag} <mark>${b.pc.sticker}</mark></p>` : '';
+    $('bench' + i).innerHTML = `<h3>Station ${i + 1}</h3>` + (
+      b.phase === 'empty' ? `<p>No computer</p>${btn('place', i, 'Put computer here', S.heldPc ? 'go' : '')}` :
+      b.phase === 'placed' ? `${sticker}<p class="two">${btn('usb', i, 'Plug in USB', 'go')}${DAYS[S.day].holds ? btn('aside', i, 'Set aside') : ''}</p>` :
+      b.phase === 'run' ? `${sticker}<p>${STEPS[b.step]} is running</p><div class="bar"><i id="bar${i}" style="width:${b.p * 100}%"></i></div>` :
+      b.phase === 'done' ? `<p>Clean, sealed, and slightly sad.</p>${btn('finishPc', i, 'Put on shelf', 'go')}` :
+      `${sticker}${b.found ? `<p class="found">Found: ${b.found}</p>` : ''}${b.err ? `<p class="err">${b.err}</p>` : ''}<p class="three">${STEPS.map((s, n) => btn('step', `${i}-${n}`, s)).join('')}</p>`);
+  });
+}
+function turn(dir) { S.paused || dispatch(S, 'view', RING[(RING.indexOf(S.view) + dir + 3) % 3]); }
+
+/* ---------- sound: tiny synth beeps until there are real effects ---------- */
+const TONES = { ticket: [[880, .08], [1175, .12]], good: [[523, .09], [659, .09], [784, .16]], strike: [[196, .18], [147, .3]], chat: [[1320, .05], [0, .03], [1760, .07]], warn: [[740, .07], [0, .06], [740, .07]], ready: [[988, .08], [784, .12]], click: [[620, .03]], pop: [[300, .05], [420, .05]], turn: [[180, .05]], steps: [[110, .06], [0, .18], [100, .06], [0, .18], [110, .06]], ahem: [[170, .12], [0, .05], [140, .2]] };
+function play(n) {
+  if (muted || !audio) return; let at = audio.currentTime;
+  for (const [f, d] of TONES[n]) { if (f) { const o = audio.createOscillator(), g = audio.createGain(); o.type = f < 250 ? 'triangle' : 'square'; o.frequency.value = f; g.gain.setValueAtTime(f < 250 ? .2 : .045, at); g.gain.exponentialRampToValueAtTime(.001, at + d); o.connect(g).connect(audio.destination); o.start(at); o.stop(at + d); } at += d; }
+}
+
+// Save as soon as a day ends, so closing the tab on the review screen loses nothing.
+function watchEnd() {
+  if (S.phase !== 'end' || S.end.saved) return; S.end.saved = true;
+  const ok = S.end.result === 'pass' && S.day < DAYS.length - 1; store(ok ? S.day + 1 : S.day - S.day % 5, ok && S.day % 5 < 4 ? S.week : []);
+}
+
+/* ---------- input ---------- */
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b || b.disabled) return;
+  try { audio ??= new AudioContext(); } catch {}
+  const { act: a, arg } = b.dataset;
+  if (a === 'next') { const d = +arg, week = d % 5 ? S.week : []; S = newGame(undefined, d, week); S.phase = 'memo'; store(d, week); }
+  else if (a === 'jump') { S = newGame(undefined, +arg); S.phase = 'memo'; }
+  else if (a === 'turn') turn(+arg);
+  else if (a === 'mute') { muted = !muted; b.textContent = muted ? 'Sound off' : 'Sound on'; }
+  else if (a === 'full') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => {});
+  else dispatch(S, a, arg);
+  if (S.dirty) { watchEnd(); render(); }
+});
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+  const k = e.key.toLowerCase();
+  if (k === 'a' || k === 'arrowleft') turn(-1); else if (k === 'd' || k === 'arrowright') turn(1);
+  else if (k === 'w' || k === 'arrowup') dispatch(S, 'view', 'desk'); else if (k === 's' || k === 'arrowdown') dispatch(S, 'view', 'storage');
+  else if (k === 'p' || k === 'escape') dispatch(S, 'pause'); else return;
+  if (S.phase === 'day') e.preventDefault();
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden && S?.phase === 'day' && !S.paused) dispatch(S, 'pause'); });
+function fit() { const k = Math.min(innerWidth / 1920, innerHeight / 1080); $('stage').style.transform = `translate(${(innerWidth - 1920 * k) / 2}px,${(innerHeight - 1080 * k) / 2}px) scale(${k})`; }
+addEventListener('resize', fit);
+
+function frame(now) {
+  tick(S, Math.min(.1, (now - last) / 1000 || 0)); last = now;
+  if (S.dirty) { watchEnd(); render(); }
+  const c = $('clock'); if (c) { const x = fmt(S.clock); if (c.textContent !== x) c.textContent = x; }
+  for (const e of document.querySelectorAll('[data-sla]')) { const x = sla(ticket(S, +e.dataset.sla)); if (e.textContent !== x) e.textContent = x; }
+  const pc = S.session && ticket(S, S.session).pc, bar = $('bar');
+  if (bar && pc) { bar.style.width = pc.p * 100 + '%'; $('file').textContent = pc.tool === 'virus' ? FILES[Math.floor(pc.p * 24) % FILES.length] : `${Math.round(pc.p * 100)}% of something`; }
+  S.bench.forEach((b, i) => { const x = $('bar' + i); if (x && b.phase === 'run') x.style.width = b.p * 100 + '%'; });
+  for (const n of S.sounds.splice(0)) play(n);
+  requestAnimationFrame(frame);
+}
+// Load art that first appears mid-game, so nothing pops in late.
+function preload() { for (const n of [...['brett', 'toshi', 'kenny', 'darius', 'bridget', 'brooke', 'sherman'].map(f => 'face-' + f), ...new Set(USERS.map(u => 'user-' + u.art)), 'item-oldpc', 'pile-computers']) (preload.kept ??= []).push(Object.assign(new Image(), { src: `art/${n}.png` })); }
+function boot(d) { S = d?.S?.v === 6 ? d.S : fresh(); if (d?.S && S.phase === 'day') S.paused = true; S.dirty = true; fit(); render(); preload(); window.__game = { get S() { return S; }, go: (d, seed) => { S = newGame(seed, d); }, tick: s => { for (let i = 0; i < s * 10; i++) tick(S, .1); } }; requestAnimationFrame(frame); }
+const hot = window.claude?.hot; hot?.snapshot?.(() => ({ S: { ...S, sounds: [] } }));
+hot?.ready ? hot.ready(boot) : boot(hot?.data);

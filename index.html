@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>The Help(less) Desk</title>
+<meta name="claude:search" content="A first-person office comedy game about working an IT help desk, in the spirit of Papers, Please. The player reads tickets on a monitor, remotes into computers to scan for viruses, update browsers and unjam printers, checks badges before resetting passwords, and turns around to hand hardware to visitors before the clock runs out. Ten days get steadily busier, and the second week adds wiping and re-imaging a pile of old computers. Flat cartoon office art with black outlines.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gugi&family=Rubik:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="style.css"></head><body>
+<main id="stage">
+  <div class="view" id="v-office"><img class="bg" src="art/view-office.png" alt="The office floor behind your desk">
+    <div id="visitor" hidden><button data-act="give"><img id="vimg" alt=""></button><p id="bubble" aria-live="polite"></p></div></div>
+  <div class="view" id="v-desk"><div id="zoom"><img class="bg" src="art/view-desk.png" alt="Your desk, with your hands on the keyboard">
+    <div id="screen"></div>
+    <div class="sticky" id="stick1"><b id="today"></b><p id="rules"></p></div>
+    <div class="sticky" id="stick2"><b>A</b> office<br><b>D</b> storage<br><b>W</b> desk<br><b>P</b> pause</div>
+    <div class="sticky" id="found" hidden></div></div></div>
+  <div class="view" id="v-storage"><img class="bg" src="art/view-storage.png" alt="Storage room with hardware on shelves">
+    <button data-act="shelf" data-arg="headset" data-item="headset" style="left:112px;top:34px"><img src="art/item-headset.png" alt="Headset"></button>
+    <button data-act="shelf" data-arg="mouse" data-item="mouse" style="left:300px;top:63px"><img src="art/item-mouse.png" alt="Mouse"></button>
+    <button data-act="shelf" data-arg="monitor" data-item="monitor" style="left:200px;top:227px"><img src="art/item-monitor.png" alt="Monitor"></button>
+    <button data-act="shelf" data-arg="keyboard" data-item="keyboard" style="left:102px;top:584px"><img src="art/item-keyboard.png" alt="Keyboard"></button>
+    <button data-act="shelf" data-arg="computer" data-item="computer" style="left:362px;top:484px"><img src="art/item-computer.png" alt="Computer"><span id="stock" hidden></span></button>
+    <div id="imaging" hidden><div class="bench" id="bench0"></div><div class="bench" id="bench1"></div>
+      <button id="pile" data-act="pile"><img src="art/pile-computers.png" alt="Pile of old computers"><span id="left"></span></button></div></div>
+  <div id="held" hidden><img id="himg" alt=""><span id="hname"></span></div>
+  <div id="edges" hidden><button id="goL" data-act="turn" data-arg="-1"><i>&#9664;</i><span></span></button><button id="goR" data-act="turn" data-arg="1"><i>&#9654;</i><span></span></button></div>
+  <div id="notes" role="status"></div>
+  <div id="opts"><button data-act="mute">Sound on</button><button data-act="full">Full screen</button><button data-act="pause">Pause</button></div>
+  <div id="pause" hidden><div><h2>On break</h2><p>The clock is stopped. Unpaid, of course.</p><button class="big" data-act="pause">Back to work</button></div></div>
+</main>
+<script type="module" src="js/ui.js"></script></body></html>
