@@ -1,23 +1,27 @@
 // Rules only: no drawing in here. State S is plain JSON so it can be saved, restored and tested.
-import { CFG, DAYS, ITEMS, USERS, STRANGERS, REMOTE, COMBOS, PASSWORDS, APPROVED, NOT_APPROVED, JUNK, KEEP, JOBS, STUCK, STUCK_WHY, HARDWARE, ADS, THREATS, CHATTER, LAST_CALL, REPORTED, STEPS, HOLD, STICKERS, DRIVE, DRIVE_STORY } from './data.js';
+import { CFG, DAYS, ITEMS, USERS, STRANGERS, REMOTE, COMBOS, PASSWORDS, APPROVED, NOT_APPROVED, JUNK, KEEP, JOBS, STUCK, STUCK_WHY, HARDWARE, ADS, THREATS, CHATTER, LAST_CALL, REPORTED, WEEKEND, STEPS, HOLD, STICKERS, DRIVE, DRIVE_STORY } from './data.js';
 
 export const fmt = m => { m = Math.floor(m); const h = Math.floor(m / 60); return `${(h + 11) % 12 + 1}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
+export const closing = S => DAYS[S.day].close ?? CFG.close;
 const rnd = S => { S.seed = (S.seed + 0x6D2B79F5) | 0; let t = Math.imul(S.seed ^ S.seed >>> 15, 1 | S.seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const shuffle = (S, a) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd(S) * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const pick = (S, a) => a[Math.floor(rnd(S) * a.length)];
 // Hands out every entry of a list once before repeating any. What is left is kept in S, so it survives a save.
 const draw = (S, key, list) => { if (!S.bags[key]?.length) S.bags[key] = shuffle(S, list); return S.bags[key].pop(); };
 
-export function newGame(seed = Date.now() | 0, day = 0, week = []) {
-  const S = { v: 6, seed, day, week, phase: 'title', clock: CFG.open, view: 'desk', app: null, sel: null, session: null, dir: false, down: false,
-    held: null, strikes: 0, done: 0, log: [], tickets: [], visitors: [], notes: [], nid: 1, sounds: [], said: 0, end: null, paused: false, dirty: true, bags: {}, okNext: false, quiet: 0, extra: 0, lastCall: false,
+export function newGame(seed = Date.now() | 0, day = 0, week = [], record = {}) {
+  const S = { v: 8, seed, day, week, phase: 'title', clock: CFG.open, view: 'desk', app: null, sel: null, session: null, dir: false, down: false,
+    held: null, strikes: record.strikes || 0, done: 0, log: [], tickets: [], visitors: [], notes: [], nid: 1, sounds: [], said: 0, end: null, paused: false, dirty: true, bags: {}, okNext: false, quiet: 0, extra: record.extra || 0, lastCall: false, hurry: false, first: 0,
     pile: [], bench: [{ phase: 'empty' }, { phase: 'empty' }], heldPc: null, imaged: 0, stock: DAYS[day].pile ? 1 : null, blinked: false, told: false, chat: [], chatWith: null, toast: null };
   const d = DAYS[day], n = d.mix.length, count = k => d.mix.filter(x => x === k).length;
   S.bags.fraud = shuffle(S, Array.from({ length: count('password') }, (_, i) => i < (d.frauds || 0)));
   // On approval days, always ask for both a monitor and a computer: one approved, one not.
   if (d.approvals) S.bags.item = shuffle(S, ['monitor', 'computer', ...shuffle(S, ['headset', 'mouse', 'keyboard']).slice(0, count('hw') - 2)]);
   S.okNext = rnd(S) < .5;
-  d.mix.forEach((kind, i) => addTicket(S, kind, d.times ? d.times[i] : Math.round(d.first + (d.last - d.first) * i / (n - 1) + (i ? rnd(S) * 12 - 6 : 0))));
+  // The first ticket of the day comes in some time in the first half hour. Mondays also start with what piled up over the weekend.
+  const first = S.first = CFG.open + Math.round(rnd(S) * CFG.firstBy);
+  d.mix.forEach((kind, i) => addTicket(S, kind, d.rush && i >= d.rush[1] ? d.rush[0] + (i - d.rush[1]) * 2 : Math.round(first + (d.last - first) * i / ((d.rush?.[1] ?? n) - 1) + (i ? rnd(S) * 12 - 6 : 0))));
+  if (day && day % 5 === 0) for (let i = 1 + Math.floor(rnd(S) * 3); i > 0; i--) Object.assign(addTicket(S, pick(S, ['remote', 'remote', 'combo']), CFG.open), { sent: pick(S, WEEKEND), status: 'open' });
   for (const i of shuffle(S, d.mix.map((k, i) => k === 'hw' ? -1 : i).filter(i => i > 1)).slice(0, d.urgent || 0)) S.tickets[i].urgent = true;
   if (d.pile) {
     const holds = shuffle(S, Array.from({ length: d.pile }, (_, i) => i < (d.holds || 0)));
@@ -46,8 +50,8 @@ function addTicket(S, kind, at) {
     }
   } else {
     t.kind = 'remote'; let fixes;
-    if (kind === 'combo') { const c = draw(S, 'combo', COMBOS); fixes = c.fixes; t.title = c.title; t.text = c.text; }
-    else if (kind === 'lastcall') { fixes = ['popups']; [t.title, t.text] = LAST_CALL; }
+    if (kind === 'combo') { const c = draw(S, 'combo', COMBOS.filter(c => c.fixes.every(f => f === 'popups' || d.tools.includes(f)))); fixes = c.fixes; t.title = c.title; t.text = c.text; }
+    else if (kind === 'lastcall') { fixes = ['popups']; [t.title, t.text] = LAST_CALL; if (d.close) t.text = t.text.replace('five', 'noon'); }
     else { const f = kind === 'remote' ? draw(S, 'fix', ['virus', 'browser', 'popups', ...d.tools.filter(x => x === 'printer' || x === 'disk')]) : kind; fixes = [f]; [t.title, t.text] = draw(S, 'text-' + f, REMOTE[f]); }
     t.fixes = [...fixes];
     const pc = t.pc = { phase: 'idle', tool: null, p: 0, bonus: true, threats: [], popups: [], need: {}, jobs: [], files: [] };
@@ -64,18 +68,22 @@ function addTicket(S, kind, at) {
   }
   S.tickets.push(t); return t;
 }
-// Full-shift days only. If there is nothing to do for a moment, the next ticket shows up early, or a new one is made.
+// If there is nothing to do for a moment, the next ticket shows up early, or a new one is made.
 function keepBusy(S, dt) {
+  if (S.clock < S.first) return;
   const d = DAYS[S.day], usable = t => t.kind === 'hw' ? !t.valid : !S.down;
-  if (!S.lastCall && S.clock >= CFG.close - 32) { S.lastCall = true; addTicket(S, 'lastcall', S.clock); }
+  if (!S.lastCall && S.clock >= closing(S) - 32) { S.lastCall = true; addTicket(S, 'lastcall', S.clock); }
   const busy = S.visitors.length || open(S).some(usable);
   S.quiet = busy ? 0 : S.quiet + dt;
   // During an outage tickets still trickle in, and wait there for the network.
-  if (S.quiet < (S.down ? CFG.lull * 3.5 : CFG.lull) || S.clock > CFG.close - 10) return;
+  if (S.quiet < (S.down ? CFG.lull * 3.5 : CFG.lull) || S.clock > closing(S) - 10) return;
   S.quiet = 0;
   const next = S.tickets.find(t => t.status === 'pending' && (S.down || usable(t)));
   if (next) next.at = S.clock;
-  else addTicket(S, S.down ? 'password' : S.clock + d.pickup < CFG.close - 45 ? pick(S, ['remote', 'remote', 'password', 'combo', 'hw']) : pick(S, ['remote', 'remote', 'password']), S.clock);
+  else {   // only kinds of ticket the player has been taught
+    const pass = DAYS.slice(0, S.day + 1).some(x => x.mix.includes('password')) ? 'password' : 'remote';
+    addTicket(S, S.down ? pass : S.clock + d.pickup < closing(S) - 45 ? pick(S, ['remote', 'remote', pass, 'combo', 'hw']) : pick(S, ['remote', 'remote', pass]), S.clock);
+  }
 }
 function addPopup(S, pc) {
   pc.popups.push({ id: S.nid++, x: Math.round(rnd(S) * 56), y: Math.round(rnd(S) * 50), left: rnd(S) < .4, ad: pick(S, ADS), hue: Math.floor(rnd(S) * 4) });
@@ -84,10 +92,11 @@ export const ticket = (S, id) => S.tickets.find(t => t.id === id);
 export const live = S => S.tickets.filter(t => t.status !== 'pending');
 export const open = S => S.tickets.filter(t => t.status === 'open');
 // Minutes left to open a ticket before it breaks its SLA.
-export const slaLeft = (S, t) => t.at + (t.urgent ? CFG.slaUrgent : CFG.sla) - S.clock;
+export const slaLeft = (S, t) => (t.sent ? Math.max(t.at, CFG.weekendSla) : t.at) + (t.urgent ? CFG.slaUrgent : CFG.sla) - S.clock;
 export const backLeft = (S, t) => t.fixedAt + CFG.giveBack - S.clock;
 export const visitor = S => S.visitors[0] || null;
-export const canLeave = S => S.phase === 'day' && !DAYS[S.day].stay && met(S) && !S.visitors.length;
+// A monitor takes both hands, so the computer is off limits until it is handed over or put back.
+export const handsFull = S => S.held === 'monitor';
 const sound = (S, n) => S.sounds.push(n);
 export function note(S, text, kind = 'info', face = null) { S.notes.push({ id: S.nid++, text, kind, face, left: face ? 8 : kind === 'strike' ? 7 : 4.5 }); if (S.notes.length > 3) S.notes.shift(); S.dirty = true; }
 // A coworker sends a chat message. It shows as a notification on the monitor and waits in Chat.
@@ -97,17 +106,17 @@ function say(S, who, text) {
 }
 function strike(S, why) {
   S.strikes++; S.log.push(why); sound(S, 'strike'); note(S, `Write-up ${S.strikes} of ${CFG.strikes}: ${why}`, 'strike');
-  if (!forgive(S) && S.strikes >= CFG.strikes) finish(S, 'fired', 'Three write-ups in one day.');
+  if (!forgive(S) && S.strikes >= CFG.strikes) finish(S, 'fired', 'Three write-ups.');
 }
-// On full-shift days, every few tickets past the quota cancels a write-up. Unused ones are banked.
+// Write-ups last the whole game. Every few tickets past the quota cancels one. Unused ones are saved, up to CFG.favorMax.
 function forgive(S) {
-  if (!DAYS[S.day].stay || S.extra < CFG.favor || !S.strikes) return false;
+  if (S.extra < CFG.favor || !S.strikes) return false;
   S.extra -= CFG.favor; S.strikes--; note(S, `Bridget lost one of your write-ups. You are at ${S.strikes} of ${CFG.strikes}.`, 'good'); return true;
 }
 function finish(S, result, why) {
   if (S.end) return;
   S.phase = 'end'; S.end = { result, why, clock: S.clock }; S.view = 'desk'; S.app = null; S.notes = []; S.held = null; S.heldPc = null; S.dirty = true; sound(S, result === 'pass' ? 'good' : 'strike');
-  if (result === 'pass') S.week = [...S.week, { done: S.done, strikes: S.strikes }];
+  if (result === 'pass') S.week = [...S.week, { done: S.done, strikes: S.log.length }];
 }
 // Both numbers have to be reached: all tasks, and enough of them computers.
 export const met = S => S.done >= DAYS[S.day].quota && S.imaged >= (DAYS[S.day].image || 0);
@@ -115,8 +124,8 @@ function resolve(S, t, how = 'Closed') { t.status = 'done'; t.how = how; credit(
 function credit(S, computer = false) {
   const d = DAYS[S.day], before = met(S), what = d.pile ? 'tasks' : 'tickets';
   S.done++; if (computer) S.imaged++; sound(S, 'good'); S.dirty = true;
-  if (!before && met(S)) note(S, d.stay ? `Quota met. You still leave at 5:00. Every ${CFG.favor} extra ${what} cancels a write-up.` : 'Quota met. Clock out any time, or keep going for no extra pay.', 'good');
-  else if (d.stay && before) { S.extra++; forgive(S); }
+  if (!before && met(S)) note(S, `Quota met. You still leave at ${fmt(closing(S))}. Every ${CFG.favor} extra ${what} cancels a write-up.`, 'good');
+  else if (before) { S.extra = Math.min(CFG.favor * CFG.favorMax, S.extra + 1); forgive(S); }
 }
 function fail(S, t, why) { t.status = 'failed'; strike(S, why); }
 const thing = t => ITEMS[t.item].toLowerCase();
@@ -131,10 +140,11 @@ export function tick(S, dt) {
   if (S.toast && (S.toast.left -= dt) <= 0) { S.toast = null; S.dirty = true; }
   const down = !!day.outage && S.clock >= day.outage[0] && S.clock < day.outage[1];
   if (down !== S.down) { S.down = down; S.dirty = true; sound(S, down ? 'strike' : 'good'); }
-  if (day.stay) keepBusy(S, dt);
+  keepBusy(S, dt);
+  if (!S.hurry && S.clock >= closing(S) - 45 && !met(S)) { S.hurry = true; sound(S, 'warn'); S.dirty = true; }
   for (const t of S.tickets) {
     if (t.status === 'pending' && S.clock >= t.at) { t.status = 'open'; t.at = S.clock; sound(S, 'ticket'); S.dirty = true; }
-    if (t.status === 'open' && !t.read && !t.late && S.clock < CFG.close - 5) {
+    if (t.status === 'open' && !t.read && !t.late && S.clock < closing(S) - 5) {
       const left = slaLeft(S, t);
       if (left <= (t.urgent ? 8 : CFG.slaWarn) && !t.warned) { t.warned = true; sound(S, 'warn'); S.dirty = true; }
       if (left <= 0) { t.late = true; strike(S, `Nobody opened ticket ${t.id} within ${t.urgent ? CFG.slaUrgent : CFG.sla} minutes.`); if (S.end) return; }
@@ -148,7 +158,7 @@ export function tick(S, dt) {
       pc.regrow = CFG.regrow[1]; if (pc.popups.length < 8) { addPopup(S, pc); S.dirty = true; if (S.app === 'remote' && S.session === t.id) sound(S, 'pop'); }
     }
     // Fixed but never closed: they want their computer back.
-    if (t.status === 'open' && t.fixed && !t.reported && S.clock < CFG.close - 5) {
+    if (t.status === 'open' && t.fixed && !t.reported && S.clock < closing(S) - 5) {
       const left = backLeft(S, t);
       if (left <= CFG.slaWarn && !t.nagged) { t.nagged = true; sound(S, 'warn'); S.dirty = true; }
       if (left <= 0) {
@@ -177,8 +187,7 @@ export function tick(S, dt) {
     if (S.clock - v.at > (day.patience ?? CFG.patience)) { S.visitors = S.visitors.filter(x => x !== v); t.visit = 'left'; fail(S, t, t.valid ? `${t.user.name} waited, then left without their ${thing(t)}.` : `${t.user.name} had no approval, and nobody told them no.`); }
     if (S.end) return;
   }
-  const over = !day.stay && S.tickets.every(t => t.status === 'done' || t.status === 'failed') && !S.visitors.length;
-  if (S.clock >= CFG.close || over) met(S) ? finish(S, 'pass', over ? 'Queue empty.' : 'Made it to five o\'clock.') : finish(S, 'fired', S.done < day.quota ? `Finished ${S.done} of ${day.quota} required ${day.pile ? 'tasks' : 'tickets'}.` : `Dealt with ${S.imaged} of ${day.image} required computers.`);
+  if (S.clock >= closing(S)) met(S) ? finish(S, 'pass', 'Made it to the end of the shift.') : finish(S, 'fired', S.done < day.quota ? `Finished ${S.done} of ${day.quota} required ${day.pile ? 'tasks' : 'tickets'}.` : `Dealt with ${S.imaged} of ${day.image} required computers.`);
 }
 const nothing = (pc, msg) => { pc.phase = 'nothing'; pc.msg = msg; };
 function toolDone(S, t) {
@@ -298,13 +307,14 @@ export const act = {
     if (t.valid) { v.say = 'Oh, it works already? Great. Bye.'; resolve(S, t); }
     else { v.say = 'Wow, that easy? I will tell everyone.'; fail(S, t, `Gave ${t.user.name} a ${thing(t)} that Bridget never approved.`); }
   },
-  leave(S) { if (canLeave(S)) finish(S, 'pass', 'Clocked out after meeting quota.'); },
   pause(S) { S.paused = !S.paused; },
 };
+const DESK_ACTS = ['app', 'shut', 'open', 'dir', 'remote', 'chat', 'close', 'reset', 'deny'];
 const REMOTE_ACTS = ['tool', 'bonus', 'update', 'cancel', 'job', 'file', 'quarantine', 'pop', 'bait', 'blocker'];
 export function dispatch(S, name, arg) {
   if (S.paused && name !== 'pause') return;
   if (name === 'begin' ? S.phase !== 'title' : name === 'start' ? S.phase !== 'memo' : S.phase !== 'day') return;
   if (REMOTE_ACTS.includes(name) && (S.down || !S.session)) return;
+  if (handsFull(S) && (DESK_ACTS.includes(name) || REMOTE_ACTS.includes(name))) return;
   act[name](S, arg); S.dirty = true;
 }

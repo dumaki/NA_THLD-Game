@@ -1,5 +1,5 @@
 import { CFG, DAYS, ITEMS, USERS, MEMOS, FOUND, REVIEWS, FILES, STEPS, CHATTER } from './data.js';
-import { newGame, tick, dispatch, fmt, ticket, live, open, visitor, canLeave, slaLeft, backLeft, met, benchWaiting } from './game.js';
+import { newGame, tick, dispatch, fmt, ticket, live, open, visitor, handsFull, slaLeft, backLeft, met, benchWaiting } from './game.js';
 
 const $ = id => document.getElementById(id);
 const RING = ['office', 'desk', 'storage'];
@@ -11,8 +11,8 @@ let S, last = 0, muted = false, audio;
 /* ---------- saving: remembers the next day to play, in this browser only ---------- */
 const KEY = 'helpless-desk';
 const load = () => { try { const d = JSON.parse(localStorage.getItem(KEY)); return d?.v === 1 && DAYS[d.day] && Array.isArray(d.week) ? d : null; } catch { return null; } };
-const store = (day, week) => { try { localStorage.setItem(KEY, JSON.stringify({ v: 1, day, week })); } catch {} };
-const fresh = () => { const d = load(); return newGame(undefined, d?.day ?? 0, d?.week ?? []); };
+const store = (day, week, record = {}) => { try { localStorage.setItem(KEY, JSON.stringify({ v: 1, day, week, strikes: record.strikes || 0, extra: record.extra || 0 })); } catch {} };
+const fresh = () => { const d = load(); return newGame(undefined, d?.day ?? 0, d?.week ?? [], d ?? {}); };
 
 /* ---------- monitor ---------- */
 const APPS = [['tickets', 'Tickets'], ['remote', 'Remote access'], ['email', 'Email'], ['chat', 'Chat']];
@@ -23,8 +23,8 @@ function monitor() {
   const chats = S.chat.filter(m => !m.read).length, idle = S.tickets.filter(t => t.status === 'open' && t.fixed && S.session + S.app !== t.id + 'remote');
   const unread = open(S).filter(t => !t.read).length;
   return `<nav class="icons">${APPS.map(([id, n]) => btn('app', id, `<img src="art/icon-${id}.png" alt=""><span>${n}</span>${id === 'tickets' && unread ? `<em class="${open(S).some(t => !t.read && !t.late && t.warned) ? 'hot' : ''}">${unread}</em>` : id === 'chat' && chats ? `<em>${chats}</em>` : id === 'remote' && idle.length ? `<em class="${idle.some(t => t.nagged) ? 'hot' : ''}">!</em>` : ''}`, S.app === id ? 'on' : '')).join('')}</nav>
-  ${S.app ? ({ tickets, remote, email: () => locked('Email', 'Your mailbox is being created. Estimated time: 2 weeks.', 'You will be notified by email.'), chat })[S.app]() : ''}${toast()}
-  <footer><span>${DAYS[S.day].pile ? 'Tasks' : 'Tickets'} <b>${S.done} / ${DAYS[S.day].quota}</b></span>${DAYS[S.day].pile ? `<span>Computers <b>${S.imaged} / ${DAYS[S.day].image}</b></span>` : ''}<span>Write-ups <b class="${S.strikes ? 'bad' : ''}">${S.strikes} / ${CFG.strikes}</b></span>${canLeave(S) ? btn('leave', '', 'Clock out', 'go') : DAYS[S.day].stay && met(S) ? `<span>Favor <b>${S.extra % CFG.favor} / ${CFG.favor}</b></span>` : ''}<time id="clock">${fmt(S.clock)}</time></footer>`;
+  ${S.app ? ({ tickets, remote, email: () => locked('Email', 'Your mailbox is being created. Estimated time: 2 weeks.', 'You will be notified by email.'), chat })[S.app]() : ''}${toast()}${handsFull(S) ? '<div class="hands"><img src="art/item-monitor.png" alt=""><p>This monitor takes both hands. Hand it over, or put it back in storage, to use your computer.</p></div>' : ''}
+  <footer><span>${DAYS[S.day].pile ? 'Tasks' : 'Tickets'} <b>${S.done} / ${DAYS[S.day].quota}</b></span>${DAYS[S.day].pile ? `<span>Computers <b>${S.imaged} / ${DAYS[S.day].image}</b></span>` : ''}<span>Write-ups <b class="${S.strikes ? 'bad' : ''}">${S.strikes} / ${CFG.strikes}</b></span>${met(S) || S.extra ? `<span>Favor <b>${S.extra % CFG.favor} / ${CFG.favor}</b>${S.extra >= CFG.favor ? ` (${Math.floor(S.extra / CFG.favor)} saved)` : ''}</span>` : ''}<time id="clock" class="${S.hurry && !met(S) ? 'hurry' : ''}">${fmt(S.clock)}</time></footer>`;
 }
 const letter = (m, foot) => `<section class="win letter"><header><b>${m.subject}</b></header><div class="body"><img src="art/face-${m.face}.png" alt=""><div><p class="from">From ${m.from}</p>${m.body.map(p => `<p>${p}</p>`).join('')}${m.fresh ? `<p class="fresh">${m.fresh}</p>` : ''}${foot}</div></div></section>`;
 const locked = (t, a, b) => win(t, `<div class="empty"><h2>${a}</h2><p>${b}</p></div>`);
@@ -40,16 +40,16 @@ function chat() {
   return win('Chat', `<div class="queue people">${rows}</div><article class="talk"><div class="msgs">${msgs || '<h2>No messages yet</h2><p>Someone will want something soon.</p>'}</div><p class="noreply">You can read, but not reply. Your chat license is waiting for approval.</p></article>`, 'split');
 }
 const back = t => t.reported ? 'They told Bridget' : `Close within ${Math.max(0, Math.ceil(backLeft(S, t)))} min`;
-const sla = t => t.fixed ? back(t) : t.late ? 'SLA missed' : `Open within ${Math.max(0, Math.ceil(slaLeft(S, t)))} min`;
+const sla = t => t.fixed ? back(t) : t.late ? 'SLA missed' : t.sent && S.clock < CFG.weekendSla ? 'SLA starts at 9:00' : `Open within ${Math.max(0, Math.ceil(slaLeft(S, t)))} min`;
 function tickets() {
   const list = live(S), t = S.sel && ticket(S, S.sel);
   const tag = t => t.status === 'done' ? t.how : t.status === 'failed' ? 'Missed' : t.item ? `Pickup ${fmt(t.pickup)}` : t.reopened && !t.fixed ? 'Reopened' : 'Open';
   const rows = [...list].reverse().map(t => btn('open', t.id, `<b>${t.urgent ? '<u>URGENT</u> ' : ''}${t.title}</b><span>${t.id} · ${tag(t)}</span>${t.status === 'open' && (!t.read || t.fixed) ? `<span class="sla${(t.fixed ? t.nagged : t.warned) ? ' hot' : ''}" data-sla="${t.id}">${sla(t)}</span>` : ''}`, `row ${t.status} ${t.read || t.status !== 'open' ? '' : 'new'} ${S.sel === t.id ? 'on' : ''}`)).join('');
   let d = `<div class="empty"><h2>${list.length ? 'Pick a ticket' : 'No tickets yet'}</h2><p>${list.length ? 'Read it, then decide what it needs.' : 'Enjoy it.'}</p></div>`;
   if (t && S.dir) d = directory(t);
-  else if (t) d = `<h2>${t.title}</h2>${t.claim ? '' : `<p class="from">${t.user.name}, ${t.user.dept}</p>`}<p>${esc(t.text)}</p>` + (
+  else if (t) d = `<h2>${t.title}</h2>${t.claim ? '' : `<p class="from">${t.user.name}, ${t.user.dept}${t.sent ? `. Sent ${t.sent}` : ''}</p>`}<p>${esc(t.text)}</p>` + (
     t.status === 'done' ? `<p class="stamp ok">${t.how}</p>` : t.status === 'failed' ? '<p class="stamp no">Missed</p>' :
-    t.item ? `<dl><dt>Needs</dt><dd>${ITEMS[t.item]}</dd><dt>Pickup</dt><dd>${fmt(t.pickup)} today</dd>${t.approval ? `<dt>Approved by</dt><dd>${t.approval}</dd>` : ''}</dl><p class="from">${t.visit === 'here' ? 'They are at your desk now.' : t.approval ? 'If this is approved, have it ready when they arrive.' : 'Get it from storage and hand it over when they arrive.'}</p>${DAYS[S.day].approvals ? `<p class="acts">${btn('deny', t.id, 'Deny request')}</p>` : ''}` :
+    t.item ? `<dl><dt>Needs</dt><dd>${ITEMS[t.item]}</dd><dt>Pickup</dt><dd>${fmt(t.pickup)} today</dd>${t.approval ? `<dt>Approved by</dt><dd>${t.approval}</dd>` : ''}</dl><p class="from">${t.visit === 'here' ? 'They are at your desk now.' : t.approval ? 'If this is approved, have it ready when they arrive.' : 'Get it from storage and hand it over when they arrive.'}</p>${t.approval ? `<p class="acts">${btn('deny', t.id, 'Deny request')}</p>` : ''}` :
     t.claim ? claim(t) + `<p class="acts">${btn('dir', '', 'Open directory')}</p><p class="acts">${btn('reset', t.id, 'Reset password', 'go', S.down)}${btn('deny', t.id, 'Deny request')}</p>${S.down ? '<p class="from">No internet. Resets are offline until 11:45.</p>' : ''}` :
     `<p class="acts">${btn('remote', t.id, 'Remote in', 'go')}${btn('close', t.id, 'Close ticket')}</p>`);
   return win('Ticket queue', `<div class="queue">${rows || ''}</div><article>${d}</article>`, 'split');
@@ -87,7 +87,7 @@ function ending() {
   const m = ok ? { from: 'Bridget, Help Desk Manager', face: 'bridget', subject: r.subject, body: [r.body, S.strikes ? 'We should talk about the write-ups. Not now. I will ambush you.' : S.log.length ? 'Your write-ups went missing. You are welcome.' : 'No write-ups. I have nothing to put in that box, so I drew a cat.'] }
     : { from: 'Brooke, Human Resources', face: 'brooke', subject: 'Your exit interview', body: [e.why, 'We are letting you go, and we thank you for your hours. The position reopens Monday. You are welcome to apply, as nobody will remember this.'] };
   const sum = k => S.week.reduce((n, d) => n + d[k], 0);
-  return letter(m, `<dl><dt>${DAYS[S.day].pile ? 'Tasks done' : 'Tickets closed'}</dt><dd>${S.done} of ${q}${DAYS[S.day].pile ? `, with ${S.imaged} computers` : ''}</dd><dt>Write-ups</dt><dd>${S.strikes}</dd>${ok && friday && S.week.length === 5 ? `<dt>Whole week</dt><dd>${sum('done')} ${DAYS[S.day].pile ? 'tasks' : 'tickets'}, ${sum('strikes')} write-ups</dd>` : `<dt>Clocked out</dt><dd>${fmt(e.clock)}</dd>`}</dl>${S.log.length ? `<ul>${S.log.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}${ok && last ? `<p class="from">Week ${DAYS.length / 5 + 1} is still being built.</p>` : ''}${ok && !last ? btn('next', S.day + 1, friday ? `Start week ${(S.day + 1) / 5 + 1}` : `Go to day ${S.day + 2}`, 'big') : btn('next', monday, ok ? 'Play the week again' : 'Restart the week', 'big')}`);
+  return letter(m, `<dl><dt>${DAYS[S.day].pile ? 'Tasks done' : 'Tickets closed'}</dt><dd>${S.done} of ${q}${DAYS[S.day].pile ? `, with ${S.imaged} computers` : ''}</dd><dt>Write-ups</dt><dd>${S.strikes} of ${CFG.strikes} on your record</dd>${ok && friday && S.week.length === 5 ? `<dt>Whole week</dt><dd>${sum('done')} ${DAYS[S.day].pile ? 'tasks' : 'tickets'}, ${sum('strikes')} write-ups</dd>` : `<dt>Clocked out</dt><dd>${fmt(e.clock)}</dd>`}</dl>${S.log.length ? `<ul>${S.log.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}${ok && last ? `<p class="from">Week ${DAYS.length / 5 + 1} is still being built.</p>` : ''}${ok && !last ? btn('next', S.day + 1, friday ? `Start week ${(S.day + 1) / 5 + 1}` : `Go to day ${S.day + 2}`, 'big') : btn('next', monday, ok ? 'Play the week again' : 'Restart the week', 'big')}`);
 }
 
 /* ---------- the room ---------- */
@@ -149,7 +149,7 @@ function play(n) {
 // Save as soon as a day ends, so closing the tab on the review screen loses nothing.
 function watchEnd() {
   if (S.phase !== 'end' || S.end.saved) return; S.end.saved = true;
-  const ok = S.end.result === 'pass' && S.day < DAYS.length - 1; store(ok ? S.day + 1 : S.day - S.day % 5, ok && S.day % 5 < 4 ? S.week : []);
+  const ok = S.end.result === 'pass' && S.day < DAYS.length - 1; store(ok ? S.day + 1 : S.day - S.day % 5, ok && S.day % 5 < 4 ? S.week : [], ok ? S : {});
 }
 
 /* ---------- input ---------- */
@@ -157,7 +157,7 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b || b.disabled) return;
   try { audio ??= new AudioContext(); } catch {}
   const { act: a, arg } = b.dataset;
-  if (a === 'next') { const d = +arg, week = d % 5 ? S.week : []; S = newGame(undefined, d, week); S.phase = 'memo'; store(d, week); }
+  if (a === 'next') { const d = +arg, week = d % 5 ? S.week : []; const record = S.end.result === 'pass' && d > S.day ? { strikes: S.strikes, extra: S.extra } : {}; S = newGame(undefined, d, week, record); S.phase = 'memo'; store(d, week, record); }
   else if (a === 'jump') { S = newGame(undefined, +arg); S.phase = 'memo'; }
   else if (a === 'turn') turn(+arg);
   else if (a === 'mute') { muted = !muted; b.textContent = muted ? 'Sound off' : 'Sound on'; }
@@ -168,7 +168,8 @@ document.addEventListener('click', e => {
 document.addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
   const k = e.key.toLowerCase();
-  if (k === 'a' || k === 'arrowleft') turn(-1); else if (k === 'd' || k === 'arrowright') turn(1);
+  if (k === 'arrowleft') turn(-1); else if (k === 'arrowright') turn(1);
+  else if (k === 'a') dispatch(S, 'view', 'office'); else if (k === 'd') dispatch(S, 'view', 'storage');
   else if (k === 'w' || k === 'arrowup') dispatch(S, 'view', 'desk'); else if (k === 's' || k === 'arrowdown') dispatch(S, 'view', 'storage');
   else if (k === 'p' || k === 'escape') dispatch(S, 'pause'); else return;
   if (S.phase === 'day') e.preventDefault();
@@ -190,6 +191,6 @@ function frame(now) {
 }
 // Load art that first appears mid-game, so nothing pops in late.
 function preload() { for (const n of [...['brett', 'toshi', 'kenny', 'darius', 'bridget', 'brooke', 'sherman'].map(f => 'face-' + f), ...new Set(USERS.map(u => 'user-' + u.art)), 'item-oldpc', 'pile-computers']) (preload.kept ??= []).push(Object.assign(new Image(), { src: `art/${n}.png` })); }
-function boot(d) { S = d?.S?.v === 6 ? d.S : fresh(); if (d?.S && S.phase === 'day') S.paused = true; S.dirty = true; fit(); render(); preload(); window.__game = { get S() { return S; }, go: (d, seed) => { S = newGame(seed, d); }, tick: s => { for (let i = 0; i < s * 10; i++) tick(S, .1); } }; requestAnimationFrame(frame); }
+function boot(d) { S = d?.S?.v === 8 ? d.S : fresh(); if (d?.S && S.phase === 'day') S.paused = true; S.dirty = true; fit(); render(); preload(); window.__game = { get S() { return S; }, go: (d, seed) => { S = newGame(seed, d); }, tick: s => { for (let i = 0; i < s * 10; i++) tick(S, .1); } }; requestAnimationFrame(frame); }
 const hot = window.claude?.hot; hot?.snapshot?.(() => ({ S: { ...S, sounds: [] } }));
 hot?.ready ? hot.ready(boot) : boot(hot?.data);

@@ -79,3 +79,6 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 20px;margin-bottom:14px;f
 .msg{background:#fff;border:2px solid var(--ink);padding:10px 14px;margin-bottom:12px;max-width:500px}.msg small{color:#5b4a34;font-size:16px}.win .msg p{margin:2px 0 0}.win article .noreply{margin:0;padding:12px 20px;background:var(--tan);border-top:3px solid var(--ink);color:#5b4a34;font-size:18px}
 .blocker{position:absolute;right:0;bottom:0;display:flex;align-items:center;gap:10px;background:var(--paper);border:solid var(--ink);border-width:3px 0 0 3px;padding:6px 10px;font-size:18px}#screen .blocker button{padding:3px 12px}.dlg .back{font-weight:700;margin-top:6px}
 @media(prefers-reduced-motion:reduce){#screen .toast{animation:none}}
+/* hands full, last minutes */
+#screen .hands{position:absolute;inset:0 0 50px;background:rgba(10,26,42,.86);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;color:#fff;text-align:center;z-index:5}.hands img{width:420px}.hands p{max-width:620px;font-size:26px;font-weight:700;margin:0}
+#screen footer .hurry{color:#ffe14d;animation:hurry 1s steps(2,jump-none) infinite}@keyframes hurry{50%{opacity:.45}}@media(prefers-reduced-motion:reduce){#screen footer .hurry{animation:none}}
