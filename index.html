@@ -5,13 +5,14 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gugi&family=Rubik:wght@400;500;700&display=swap">
 <link rel="stylesheet" href="style.css"></head><body>
 <main id="stage">
-  <div class="view" id="v-office"><img class="bg" src="art/view-office.png" alt="The office floor behind your desk">
-    <div id="visitor" hidden><button data-act="give"><img id="vimg" alt=""></button><p id="bubble" aria-live="polite"></p></div></div>
-  <div class="view" id="v-desk"><div id="zoom"><img class="bg" src="art/view-desk.png" alt="Your desk, with your hands on the keyboard">
+  <div class="view" id="v-office"><img class="bg" src="art/view-office.png" alt="The office floor, seen over your cubicle wall">
+    <div id="visitor" hidden><button data-act="give"><img id="vimg" alt=""></button><p id="bubble" aria-live="polite"></p></div><img class="bg wall" src="art/view-wall.png" alt=""></div>
+  <div class="view" id="v-desk"><img class="bg" src="art/view-desk.png" alt="Your desk, with a monitor, a keyboard and a mouse">
+    <div id="hands"><img src="art/hand-left.png" alt=""><img src="art/hand-right.png" alt=""></div>
     <div id="screen"></div>
     <div class="sticky" id="stick1"><b id="today"></b><p id="rules"></p></div>
-    <div class="sticky" id="stick2"><b>A</b> office<br><b>D</b> storage<br><b>W</b> desk<br><b>P</b> pause</div>
-    <div class="sticky" id="found" hidden></div></div></div>
+    <div class="sticky" id="stick2"><b>W</b> office<br><b>A</b> storage<br><b>S</b> desk<br><b>P</b> pause</div>
+    <div class="sticky" id="found" hidden></div></div>
   <div class="view" id="v-storage"><img class="bg" src="art/view-storage.png" alt="Storage room with hardware on shelves">
     <button data-act="shelf" data-arg="headset" data-item="headset" style="left:112px;top:34px"><img src="art/item-headset.png" alt="Headset"></button>
     <button data-act="shelf" data-arg="mouse" data-item="mouse" style="left:300px;top:63px"><img src="art/item-mouse.png" alt="Mouse"></button>
@@ -22,7 +23,7 @@
     <div id="imaging" hidden><div class="bench" id="bench0"></div><div class="bench" id="bench1"></div>
       <button id="pile" data-act="pile"><img src="art/pile-computers.png" alt="Pile of old computers"><span id="left"></span></button></div></div>
   <div id="held" hidden><img id="himg" alt=""><span id="hname"></span></div>
-  <div id="edges" hidden><button id="goL" data-act="turn" data-arg="-1"><i>&#9664;</i><span></span></button><button id="goR" data-act="turn" data-arg="1"><i>&#9654;</i><span></span></button></div>
+  <div id="edges" hidden><button id="goU" data-act="turn" data-arg="office"><i>&#9650;</i><span>Office floor</span></button><button id="goL" data-act="turn" data-arg="storage"><i>&#9664;</i><span></span></button><button id="goR" data-act="turn" data-arg="desk"><i>&#9654;</i><span></span></button></div>
   <div id="notes" role="status"></div>
   <div id="opts"><button data-act="mute">Sound on</button><button data-act="full">Full screen</button><button data-act="pause">Pause</button></div>
   <div id="pause" hidden><div><h2>On break</h2><p>The clock is stopped. Unpaid, of course.</p><button class="big" data-act="pause">Back to work</button></div></div>

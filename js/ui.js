@@ -2,7 +2,9 @@ import { CFG, DAYS, ITEMS, USERS, MEMOS, FOUND, REVIEWS, FILES, STEPS, CHATTER }
 import { newGame, tick, dispatch, fmt, ticket, live, open, visitor, handsFull, slaLeft, backLeft, met, benchWaiting } from './game.js';
 
 const $ = id => document.getElementById(id);
-const RING = ['office', 'desk', 'storage'];
+// Where each view sits, as [across, down] screens away, from the view you are in: the office is up from the desk, storage is to the left, like the computer room door.
+const PLACE = { office: { office: [0, 0], desk: [0, 1], storage: [-1, 0] }, desk: { office: [0, -1], desk: [0, 0], storage: [-1, 0] }, storage: { office: [1, 0], desk: [1, 0], storage: [0, 0] } };
+let was = 'desk';
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const btn = (act, arg, html, cls = '', dis = false) => `<button class="${cls}" data-act="${act}" data-arg="${esc(arg ?? '')}"${dis ? ' disabled' : ''}>${html}</button>`;
 const win = (title, body, cls = '') => `<section class="win ${cls}"><header><b>${title}</b>${btn('shut', '', '&times;', 'x').replace('<button', '<button aria-label="Close window"')}</header><div class="body">${body}</div></section>`;
@@ -109,6 +111,7 @@ function render() {
     const src = `art/user-${t.user.art}.png`; if ($('vimg').getAttribute('src') !== src) $('vimg').src = src;
     $('vimg').alt = t.user.name; $('bubble').textContent = v.say || `Hi, ${t.user.name.split(' ')[0]} from ${t.user.dept}. I'm here for my ${ITEMS[t.item].toLowerCase()}${t.item === 'computer' ? ' and power cable' : ''}.`;
   }
+  $('hands').classList.toggle('busy', handsFull(S));
   $('held').hidden = !S.held && !S.power; if (S.held || S.power) { $('himg').src = `art/item-${S.held || 'power'}.png`; $('hname').textContent = 'Holding: ' + [S.heldPc ? `old computer ${S.heldPc.tag}` : S.held && ITEMS[S.held].toLowerCase(), S.power && 'power cable'].filter(Boolean).join(' and '); }
   storage();
   $('notes').innerHTML = S.notes.map(n => `<p class="${n.kind}">${n.face ? `<img src="art/face-${n.face}.png" alt="">` : ''}<span>${esc(n.text)}</span></p>`).join('');
@@ -117,12 +120,15 @@ function render() {
   $('edges').hidden = S.phase !== 'day';
   $('today').textContent = `Today: ${DAYS[S.day].quota} ${DAYS[S.day].pile ? 'tasks' : 'tickets'}`; $('rules').textContent = DAYS[S.day].rules;
   $('found').hidden = !FOUND[S.day] || S.phase === 'title'; $('found').textContent = FOUND[S.day] ?? '';
-  const c = RING.indexOf(S.view), nag = open(S).some(t => t.fixed ? t.nagged && !t.reported : !t.read && t.warned && !t.late), names = { office: 'Office floor', desk: nag ? 'Desk: hurry' : 'Desk', storage: benchWaiting(S) ? 'Storage: ready' : 'Storage' };
-  $('goL').lastElementChild.textContent = names[RING[(c + 2) % 3]]; $('goR').lastElementChild.textContent = names[RING[(c + 1) % 3]];
-  RING.forEach((id, i) => {
-    const el = $('v-' + id), pos = (i - c + 4) % 3 - 1, old = +(el.dataset.pos ?? pos);
-    el.style.transition = Math.abs(pos - old) > 1 ? 'none' : ''; el.style.transform = `translateX(${pos * 100}%)`; el.dataset.pos = pos; el.inert = pos !== 0;
-  });
+  const nag = open(S).some(t => t.fixed ? t.nagged && !t.reported : !t.read && t.warned && !t.late);
+  $('goU').hidden = S.view === 'office'; $('goL').hidden = S.view === 'storage'; $('goR').hidden = S.view === 'desk';
+  $('goR').firstElementChild.textContent = S.view === 'office' ? '\u25BC' : '\u25B6'; $('goR').lastElementChild.textContent = nag ? 'Desk: hurry' : 'Desk'; $('goL').lastElementChild.textContent = benchWaiting(S) ? 'Storage: ready' : 'Storage';
+  for (const [id, [x, y]] of Object.entries(PLACE[S.view])) {
+    const el = $('v-' + id);   // only the view you leave and the one you reach slide
+    if (was !== S.view) { el.style.transition = id === was || id === S.view ? '' : 'none'; el.style.zIndex = id === was || id === S.view ? '' : -1; }
+    el.style.transform = `translate(${x * 100}%,${y * 100}%)`; el.inert = id !== S.view;
+  }
+  was = S.view;
   if (key && !document.activeElement?.dataset?.act) [...document.querySelectorAll('[data-act]')].find(b => b.dataset.act === key[0] && (b.dataset.arg ?? '') === (key[1] ?? ''))?.focus({ preventScroll: true });
 }
 function storage() {
@@ -140,7 +146,7 @@ function storage() {
       `${sticker}${b.found ? `<p class="found">Found: ${b.found}</p>` : ''}${b.err ? `<p class="err">${b.err}</p>` : ''}<p class="three">${STEPS.map((s, n) => btn('step', `${i}-${n}`, s)).join('')}</p>`);
   });
 }
-function turn(dir) { S.paused || dispatch(S, 'view', RING[(RING.indexOf(S.view) + dir + 3) % 3]); }
+function turn(view) { S.paused || dispatch(S, 'view', view); }
 
 /* ---------- sound: tiny synth beeps until there are real effects ---------- */
 const TONES = { ticket: [[880, .08], [1175, .12]], good: [[523, .09], [659, .09], [784, .16]], strike: [[196, .18], [147, .3]], chat: [[1320, .05], [0, .03], [1760, .07]], warn: [[740, .07], [0, .06], [740, .07]], ready: [[988, .08], [784, .12]], click: [[620, .03]], pop: [[300, .05], [420, .05]], turn: [[180, .05]], steps: [[110, .06], [0, .18], [100, .06], [0, .18], [110, .06]], ahem: [[170, .12], [0, .05], [140, .2]] };
@@ -148,6 +154,22 @@ function play(n) {
   if (muted || !audio) return; let at = audio.currentTime;
   for (const [f, d] of TONES[n]) { if (f) { const o = audio.createOscillator(), g = audio.createGain(); o.type = f < 250 ? 'triangle' : 'square'; o.frequency.value = f; g.gain.setValueAtTime(f < 250 ? .2 : .045, at); g.gain.exponentialRampToValueAtTime(.001, at + d); o.connect(g).connect(audio.destination); o.start(at); o.stop(at + d); } at += d; }
 }
+
+// Theme song: loops on the start screen, carries through the first memo, and fades when the day starts. CFG.music is the volume, 0 to 1.
+// Browsers refuse to play it before the first click or key press, so each of those tries again.
+const song = { el: Object.assign(new Audio('audio/theme.mp3'), { loop: true }), want: true, ask: true, v: 0 };
+function theme(dt = 0) {
+  if (!S) return; song.want = S.phase === 'title' || song.want && S.phase === 'memo';
+  if (song.want && !muted && !document.hidden) {
+    song.el.volume = song.v = CFG.music;
+    if (song.el.paused && song.ask) { song.ask = false; song.el.play().catch(() => {}); }
+  } else if (!song.el.paused) {
+    song.v = muted ? 0 : Math.max(0, song.v - dt * CFG.music / 1.5); song.el.volume = song.v;
+    if (!song.v) { song.el.pause(); song.el.currentTime = 0; song.ask = true; }
+  }
+}
+for (const t of ['click', 'keydown']) addEventListener(t, () => { song.ask = true; theme(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { song.el.pause(); song.ask = true; } });
 
 // Save as soon as a day ends, so closing the tab on the review screen loses nothing.
 function watchEnd() {
@@ -187,7 +209,7 @@ document.addEventListener('click', e => {
   const { act: a, arg } = b.dataset;
   if (a === 'next') { const d = +arg, week = d % 5 ? S.week : []; const record = S.end.result === 'pass' && d > S.day ? { strikes: S.strikes, extra: S.extra, later: S.later.filter(x => x.day >= d) } : {}; S = newGame(undefined, d, week, record); S.phase = 'memo'; store(d, week, record); }
   else if (a === 'jump') { S = newGame(undefined, +arg); S.phase = 'memo'; }
-  else if (a === 'turn') turn(+arg);
+  else if (a === 'turn') turn(arg);
   else if (a === 'mute') { muted = !muted; b.textContent = muted ? 'Sound off' : 'Sound on'; }
   else if (a === 'full') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => {});
   else dispatch(S, a, arg);
@@ -196,9 +218,8 @@ document.addEventListener('click', e => {
 document.addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
   const k = e.key.toLowerCase();
-  if (k === 'arrowleft') turn(-1); else if (k === 'arrowright') turn(1);
-  else if (k === 'a') dispatch(S, 'view', 'office'); else if (k === 'd') dispatch(S, 'view', 'storage');
-  else if (k === 'w' || k === 'arrowup') dispatch(S, 'view', 'desk'); else if (k === 's' || k === 'arrowdown') dispatch(S, 'view', 'storage');
+  if (k === 'a' || k === 'arrowleft') turn('storage'); else if (k === 'w' || k === 'arrowup') turn('office');
+  else if (k === 's' || k === 'arrowdown' || k === 'd' || k === 'arrowright') turn('desk');
   else if (k === 'p' || k === 'escape') dispatch(S, 'pause'); else return;
   if (S.phase === 'day') e.preventDefault();
 });
@@ -214,12 +235,12 @@ function frame(now) {
   const pc = S.session && ticket(S, S.session).pc, bar = $('bar');
   if (bar && pc) { bar.style.width = pc.p * 100 + '%'; $('file').textContent = pc.tool === 'virus' ? FILES[Math.floor(pc.p * 24) % FILES.length] : `${Math.round(pc.p * 100)}% of something`; }
   S.bench.forEach((b, i) => { const x = $('bar' + i); if (x && b.phase === 'run') x.style.width = b.p * 100 + '%'; });
-  slowMouse(dt);
+  slowMouse(dt); theme(dt);
   for (const n of S.sounds.splice(0)) play(n);
   requestAnimationFrame(frame);
 }
 // Load art that first appears mid-game, so nothing pops in late.
 function preload() { for (const n of [...['brett', 'toshi', 'kenny', 'darius', 'bridget', 'brooke', 'sherman'].map(f => 'face-' + f), ...new Set(USERS.map(u => 'user-' + u.art)), 'item-oldpc', 'pile-computers']) (preload.kept ??= []).push(Object.assign(new Image(), { src: `art/${n}.png` })); }
-function boot(d) { S = d?.S?.v === 9 ? d.S : fresh(); if (d?.S && S.phase === 'day') S.paused = true; S.dirty = true; fit(); render(); preload(); window.__game = { lag, get S() { return S; }, go: (d, seed) => { S = newGame(seed, d); }, tick: s => { for (let i = 0; i < s * 10; i++) tick(S, .1); } }; requestAnimationFrame(frame); }
+function boot(d) { S = d?.S?.v === 9 ? d.S : fresh(); if (d?.S && S.phase === 'day') S.paused = true; S.dirty = true; fit(); render(); preload(); window.__game = { lag, song, get S() { return S; }, go: (d, seed) => { S = newGame(seed, d); }, tick: s => { for (let i = 0; i < s * 10; i++) tick(S, .1); } }; requestAnimationFrame(frame); }
 const hot = window.claude?.hot; hot?.snapshot?.(() => ({ S: { ...S, sounds: [] } }));
 hot?.ready ? hot.ready(boot) : boot(hot?.data);

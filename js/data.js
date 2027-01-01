@@ -13,6 +13,7 @@ export const CFG = {
   clearing: { hour: 1.5, day: 3, all: 6 },   // real seconds to clear browsing data
   comeBack: .5,                // chance that someone returns after a partial clear
   slowMouse: .7,               // mouse speed on a slow computer
+  music: .5,                   // theme song volume on the start screen, 0 to 1
   firstBy: 30,                 // the first ticket arrives within this many minutes of 8:00
   lull: 2,                     // real seconds with nothing to do before more work appears
   favor: 3,                    // extra tickets needed to cancel a write-up

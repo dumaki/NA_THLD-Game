@@ -189,7 +189,7 @@ export function tick(S, dt) {
   for (const v of [...S.visitors]) {
     const t = ticket(S, v.id);
     if (v.gone > 0) { v.gone -= dt; if (v.gone <= 0) { S.visitors = S.visitors.filter(x => x !== v); S.dirty = true; } continue; }
-    if (!v.ahem && S.clock - v.at > CFG.ahem) { v.ahem = true; sound(S, 'ahem'); if (S.view !== 'office') note(S, '*ahem*  (someone is standing behind you)'); S.dirty = true; }
+    if (!v.ahem && S.clock - v.at > CFG.ahem) { v.ahem = true; sound(S, 'ahem'); if (S.view !== 'office') note(S, '*ahem*  (someone is standing at your desk)'); S.dirty = true; }
     if (S.clock - v.at > (day.patience ?? CFG.patience)) { S.visitors = S.visitors.filter(x => x !== v); t.visit = 'left'; fail(S, t, t.valid ? `${t.user.name} waited, then left without their ${thing(t)}.` : `${t.user.name} had no approval, and nobody told them no.`); }
     if (S.end) return;
   }
