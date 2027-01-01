@@ -65,6 +65,13 @@ const directory = t => S.down ? `<div class="empty"><h2>No internet</h2><p>The s
 const TOOLS = { virus: 'Run virus scan', browser: 'Update browser', cache: 'Clear cookies', printer: 'Print queue', disk: 'Clean up disk' };
 const RUN = { virus: 'Scanning', browser: 'Updating browser', cache: 'Clearing browser data', printer: 'Restarting printer', search: 'Searching for printers', print: 'Printing', empty: 'Emptying the trash' };
 
+// The Print window (wrong printer) and the printer settings (offline printer).
+function printWindow(pc) {
+  if (pc.print === 'wrong') return pc.sub === 'doc'
+    ? `<div class="dlg doc"><h3>report.doc</h3><p>Quarterly report, final version, for real this time.</p><i></i><i></i><i></i>${btn('prn', 'open', 'Print', 'go')}</div>`
+    : `<div class="dlg"><h3>Print</h3><p>Choose a printer:</p><div class="drop">${btn('prn', 'drop', `<span>${pc.pick}</span><span aria-hidden="true">&#9662;</span>`).replace('<button', `<button aria-expanded="${pc.drop}"`)}${pc.drop ? `<div>${pc.opts.map((o, i) => btn('prn', 'pick-' + i, o[0])).join('')}</div>` : ''}</div>${pc.msg ? `<p class="oops">${pc.msg}</p>` : ''}<p class="acts">${btn('prn', 'go', 'Print', 'go')}${btn('prn', 'back', 'Cancel')}</p></div>`;
+  return `<div class="dlg set"><h3>${pc.sub === 'found' ? 'Devices found' : 'Printer settings'}</h3><div><div class="dev">${pc.sub === 'found' ? pc.opts.map((o, i) => btn('prn', 'found-' + i, o[0])).join('') : pc.added ? `<p><b>${PRINTER}</b><span>Offline</span></p>` : '<p>No printers added.</p>'}</div><div class="side">${pc.sub === 'found' ? btn('prn', 'back', 'Back') : btn('prn', 'trouble', 'Troubleshoot') + btn('prn', 'add', 'Add') + btn('prn', 'remove', 'Remove')}</div></div><p class="oops">${pc.msg || '&nbsp;'}</p></div>`;
+}
 // Windows opened from the icons on a full computer.
 function diskWindow(pc) {
   const w = (title, body, acts = '') => `<div class="dlg list dw"><header><h3>${title}</h3>${btn('dsk', 'shut', '&times;').replace('<button', '<button aria-label="Close window"')}</header>${body}${acts ? `<div class="acts">${acts}</div>` : ''}</div>`;
@@ -87,21 +94,18 @@ function remote() {
   else if (pc.phase === 'nothing') mid = `<div class="dlg"><h3>${pc.msg}</h3><p>Whatever is wrong, it is not that.</p>${btn('cancel', '', 'OK')}</div>`;
   else if (pc.phase === 'queue') mid = `<div class="dlg list"><h3>Print queue</h3>${pc.jobs.map((j, i) => `<p><span>${j.name}<small>${j.stuck ? j.why ?? 'Jammed' : 'Waiting'}</small></span>${btn('job', i, 'Cancel')}</p>`).join('')}<div class="acts">${btn('update', '', 'Restart printer', 'go')}${btn('cancel', '', 'Back')}</div></div>`;
   else if (t.fixed) mid = `<div class="dlg good"><h3>All fixed</h3><p>${t.user.name} is typing "thank".</p><p class="back" data-sla="${t.id}">${back(t)}</p>${btn('close', t.id, 'Close ticket (space)', 'go')}</div>`;
-  else if (pc.need.virus && pc.look && pc.look !== 'files') mid = '';
-  else if (pc.need.virus) mid = '<div class="files">' + ['payment_required', 'payment_required (2)', 'novel.locked', 'READ_ME_OR_ELSE'].map(f => `<span>${f}</span>`).join('') + '</div>';
+  else if (pc.need.disk && pc.win) mid = diskWindow(pc);
+  else if (pc.need.printer && pc.front === 'printer' && pc.print !== 'queue') mid = printWindow(pc);
+  else if (pc.need.virus && (pc.look || 'files') === 'files') mid = `<div class="files${pc.need.disk ? ' beside' : ''}">` + ['payment_required', 'payment_required (2)', 'novel.locked', 'READ_ME_OR_ELSE'].map(f => `<span>${f}</span>`).join('') + '</div>';
   else if (pc.need.browser) mid = '<div class="dlg old"><h3>This browser is not supported</h3><p>You are 11 versions behind. The page is trying its best.</p></div>';
   else if (pc.need.cache) mid = '<div class="dlg old"><h3>Welcome back, undefined</h3><p>This page was saved on a different day, for a different person. It is happy with how it looks.</p></div>';
-  else if (pc.need.printer && pc.print === 'wrong') mid = pc.sub === 'doc'
-    ? `<div class="dlg doc"><h3>report.doc</h3><p>Quarterly report, final version, for real this time.</p><i></i><i></i><i></i>${btn('prn', 'open', 'Print', 'go')}</div>`
-    : `<div class="dlg"><h3>Print</h3><p>Choose a printer:</p><div class="drop">${btn('prn', 'drop', `<span>${pc.pick}</span><span aria-hidden="true">&#9662;</span>`).replace('<button', `<button aria-expanded="${pc.drop}"`)}${pc.drop ? `<div>${pc.opts.map((o, i) => btn('prn', 'pick-' + i, o[0])).join('')}</div>` : ''}</div>${pc.msg ? `<p class="oops">${pc.msg}</p>` : ''}<p class="acts">${btn('prn', 'go', 'Print', 'go')}${btn('prn', 'back', 'Cancel')}</p></div>`;
-  else if (pc.need.printer && pc.print === 'offline') mid = `<div class="dlg set"><h3>${pc.sub === 'found' ? 'Devices found' : 'Printer settings'}</h3><div><div class="dev">${pc.sub === 'found' ? pc.opts.map((o, i) => btn('prn', 'found-' + i, o[0])).join('') : pc.added ? `<p><b>${PRINTER}</b><span>Offline</span></p>` : '<p>No printers added.</p>'}</div><div class="side">${pc.sub === 'found' ? btn('prn', 'back', 'Back') : btn('prn', 'trouble', 'Troubleshoot') + btn('prn', 'add', 'Add') + btn('prn', 'remove', 'Remove')}</div></div><p class="oops">${pc.msg || '&nbsp;'}</p></div>`;
+  else if (pc.need.printer && (pc.print || 'queue') !== 'queue') mid = printWindow(pc);
   else if (pc.need.printer) mid = `<div class="dlg"><h3>Printer: busy</h3><p>${pc.jobs.length} jobs in the queue. The printer is humming.</p></div>`;
-  else if (pc.need.disk && pc.win) mid = diskWindow(pc);
   else if (pc.need.disk) mid = '<div class="dlg"><h3>Disk full</h3><p>0 bytes free. Your report was not saved. Neither was the other one.</p></div>';
   // A full computer shows its desktop icons.
   if (pc.need.disk) mid = `<div class="desk3">${[['check', 'drive', 'Check drive'], ['folder', 'folder', 'Folder'], ['trash', 'trash', 'Trash']].map(([a, img, n]) => btn('dsk', a, `<img src="art/pc-${img}.png" alt=""><span>${n}</span>`, pc.win === a ? 'on' : '', run)).join('')}</div>` + mid;
   // The command prompt and the flashing box stay up behind everything else until the virus is gone.
-  if (pc.need.virus && pc.look === 'hacker') mid = '<div class="cmd" aria-label="Command prompt, typing by itself"><header>Command Prompt</header><pre id="hack" aria-hidden="true"></pre></div>' + mid;
+  if (pc.need.virus && pc.look === 'hacker') mid = `<div class="cmd${pc.need.disk ? ' beside' : ''}" aria-label="Command prompt, typing by itself"><header>Command Prompt</header><pre id="hack" aria-hidden="true"></pre></div>` + mid;
   if (pc.need.virus && pc.look === 'call') mid = `<div class="call" id="call"><b>${pc.ransom[0]}</b><span>${pc.ransom[1]}</span><strong>${pc.ransom[2]}</strong></div>` + mid;
   const pops = pc.popups.map(p => `<div class="pop h${p.hue}${p.left ? ' l' : ''}" style="left:${p.x}%;top:${p.y}%"><header>${btn('pop', p.id, '&times;', 'x').replace('<button', '<button aria-label="Close pop-up"')}</header><b>${p.ad}</b>${btn('bait', '', 'Claim now')}</div>`).join('');
   return win(`Connected to ${t.user.name}`, `<div class="tools"><p><b>${t.title}</b></p>${DAYS[S.day].tools.filter(k => k !== 'disk').map(k => btn('tool', k, TOOLS[k], '', run)).join('')}<p class="from">Pop-ups: close all, turn on blocker.</p>${btn('open', t.id, '<u>B</u>ack to ticket')}</div><div class="pc">${mid}<div class="blocker">Pop-up blocker: <b>${pc.need.blocker ? 'off' : 'on'}</b>${pc.need.blocker ? btn('blocker', '', 'Turn on') : ''}</div>${pops}</div>`, 'split rem' + (t.slow && !t.fixed ? ' slow' : ''));

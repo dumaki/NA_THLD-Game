@@ -161,6 +161,7 @@ Object.assign(REMOTE, {
     ['Computer is slow and heavy', 'My computer got slow right after it said the disk was full. I picked it up, and I do think it is heavier.', true],
   ],
 });
+// Two problems in one: any two fixes can meet, in any version. Most are built from MIX below, and these five finished ones turn up now and then for their own pair.
 export const COMBOS = [
   { fixes: ['cache', 'popups'], title: 'Cookies, and also ads', text: 'The supply site keeps showing me an old page, and the ads on top of it are very new. I need the cookies cleared and the ads gone.' },
   { fixes: ['virus', 'popups'], title: 'Clicked one tiny thing', text: 'I clicked an ad. Now there are pop-ups everywhere, and also my files have new names. I would like both of those undone.' },
@@ -168,6 +169,25 @@ export const COMBOS = [
   { fixes: ['virus', 'browser'], title: 'Everything at once', text: 'My browser is too old for the benefits site, so I got a new one from a site called free-browzer. Now something is renaming my files.' },
   { fixes: ['printer', 'virus'], title: 'Printer has demands', text: 'The print queue is stuck, and the last thing it printed was a ransom note. My files also have new names.' },
 ];
+// name = how the title mentions it. text = [complaint, true if the computer is slow]. Printers have lines for each kind of problem.
+export const MIX = {
+  virus: { name: ['a haunted computer', 'odd files', 'a program I never met'], text: [
+    ['Something I never installed keeps opening my files and sighing.'], ['My files have new names, and I did not pick them.'], ['Everything on my desktop is now called "payment_required".'],
+    ['My computer got slow after I opened an invoice from a prince.', true], ['Something is running on this computer, and it is not me. The mouse can barely keep up.', true]] },
+  browser: { name: ['an antique browser', 'a browser from 2009'], text: [
+    ['The benefits site says my browser is out of date by eleven versions.'], ['The training site will not open until I update my browser. I was enjoying that.'], ['Every website tells me my browser is "no longer supported". I know the feeling.']] },
+  popups: { name: ['too many ads', 'several free cruises'], text: [
+    ['There are ads on top of my ads, and I cannot find my spreadsheet.'], ['Little windows keep telling me I won something. I have not, I checked.'], ['I clicked one pop-up, and it brought its whole family.']] },
+  cache: { name: ['old cookies', 'a page from last month'], text: [
+    ['The schedule page is stuck on last month. I think my cookies need clearing.'], ['The expense site says "Welcome back, undefined". Somebody told me to clear my cookies.'], ['The travel site thinks I am whoever sat here before me. Please clear its memory.']] },
+  printer: { name: ['a moody printer', 'a printer that said no'],
+    queue: [['The printer only hums, and something is stuck in the queue.'], ['I pressed Print 14 times, and now the whole queue is jammed.']],
+    wrong: [['When I press Print, I get a text file instead of paper.'], ['When I print, a window asks me where to, and I keep answering wrong.']],
+    offline: [['The printer says it is offline. I can see it from here.'], ['My computer says it cannot find the printer. It has not moved since 2011.']] },
+  disk: { name: ['a full disk', 'no room at all'], text: [
+    ['It says my disk is full, so nothing saves.'], ['There is no space left on this computer, and I have only ever made one document.'], ['My disk is full, and now the mouse is slow too. I think it is the weight.', true]] },
+};
+export const MIX_JOIN = ['Also: ', 'While I have you: ', 'Second thing. ', 'Oh, and one more. ', 'That is not even why I wrote. ', 'Unrelated, I hope: '];
 export const PASSWORDS = [
   ['Password reset', 'I changed my password on Friday and celebrated all weekend. Please reset it.'],
   ['Locked out again', 'I am locked out. The hint I left myself is "you know this one". I do not.'],

@@ -1,5 +1,5 @@
 // Rules only: no drawing in here. State S is plain JSON so it can be saved, restored and tested.
-import { CFG, DAYS, ITEMS, USERS, STRANGERS, REMOTE, COMBOS, PASSWORDS, APPROVED, NOT_APPROVED, JUNK, KEEP, JOBS, STUCK, STUCK_WHY, DISKS, DRIVES, TEMPS, TRASHED, PRINTING, PRINTER, NOT_PRINTERS, TO_TXT, NOT_DEVICES, TROUBLE, VIRUS_LOOKS, RANSOMS, HARDWARE, ADS, THREATS, CHATTER, LAST_CALL, REPORTED, WEEKEND, AGAIN, SCREENS, NO_DEVICE, BOOT_ERRORS, HOLD, STICKERS, DRIVE, DRIVE_STORY } from './data.js';
+import { CFG, DAYS, ITEMS, USERS, STRANGERS, REMOTE, COMBOS, MIX, MIX_JOIN, PASSWORDS, APPROVED, NOT_APPROVED, JUNK, KEEP, JOBS, STUCK, STUCK_WHY, DISKS, DRIVES, TEMPS, TRASHED, PRINTING, PRINTER, NOT_PRINTERS, TO_TXT, NOT_DEVICES, TROUBLE, VIRUS_LOOKS, RANSOMS, HARDWARE, ADS, THREATS, CHATTER, LAST_CALL, REPORTED, WEEKEND, AGAIN, SCREENS, NO_DEVICE, BOOT_ERRORS, HOLD, STICKERS, DRIVE, DRIVE_STORY } from './data.js';
 
 export const fmt = m => { m = Math.floor(m); const h = Math.floor(m / 60); return `${(h + 11) % 12 + 1}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
 export const closing = S => DAYS[S.day].close ?? CFG.close;
@@ -58,7 +58,7 @@ function addTicket(S, kind, at) {
     }
   } else {
     t.kind = 'remote'; let fixes;
-    if (kind === 'combo') { const c = draw(S, 'combo', COMBOS.filter(c => c.fixes.every(f => f === 'popups' || d.tools.includes(f)))); fixes = c.fixes; t.title = c.title; t.text = c.text; }
+    if (kind === 'combo') fixes = mixTicket(S, t, ['popups', ...d.tools]);
     else if (kind === 'lastcall') { fixes = ['popups']; [t.title, t.text] = LAST_CALL; if (d.close) t.text = t.text.replace('five', 'noon'); }
     else { const f = kind === 'remote' ? draw(S, 'fix', ['virus', 'browser', 'popups', ...d.tools.filter(x => x !== 'virus' && x !== 'browser')]) : kind; fixes = [f]; const p = f === 'printer' ? draw(S, 'print', ['queue', 'wrong', 'offline']) : ''; if (p) t.print = p;
       [t.title, t.text, t.slow = false] = PRINTING[p] ? draw(S, 'text-' + p, PRINTING[p]) : draw(S, 'text-' + f, REMOTE[f]); }
@@ -90,6 +90,16 @@ function addTicket(S, kind, at) {
     }
   }
   S.tickets.push(t); return t;
+}
+// Two problems in one ticket: any pair, in any order, each in any version.
+function mixTicket(S, t, all) {
+  const pair = draw(S, 'combo' + all.length, all.flatMap((a, i) => all.slice(i + 1).map(b => [a, b]))), fixes = shuffle(S, pair);
+  const done = COMBOS.find(c => c.fixes.every(f => pair.includes(f)));
+  if (done && rnd(S) < .3) { t.title = done.title; t.text = done.text; return [...done.fixes]; }   // these mention a print queue, so the printer stays on stuck jobs
+  if (pair.includes('printer')) t.print = draw(S, 'print', ['queue', 'wrong', 'offline']);
+  const part = f => draw(S, 'mix-' + f + (f === 'printer' ? t.print : ''), f === 'printer' ? MIX.printer[t.print] : MIX[f].text), [a, b] = fixes.map(part), [x, y] = fixes.map(f => pick(S, MIX[f].name));
+  t.title = `${x[0].toUpperCase()}${x.slice(1)} and ${y}`; t.text = `${a[0]} ${draw(S, 'join', MIX_JOIN)}${b[0]}`; t.slow = !!(a[1] || b[1]);
+  return fixes;
 }
 // If there is nothing to do for a moment, the next ticket shows up early, or a new one is made.
 function keepBusy(S, dt) {
@@ -272,7 +282,7 @@ export const act = {
     pc.tool = name; pc.p = 0;
     if (name === 'virus') pc.phase = 'run'; else if (name === 'browser') pc.phase = 'offer';
     else if (name === 'cache') pc.need.cache ? pc.phase = 'browse' : nothing(pc, 'The browser data is fine.');
-    else if (name === 'printer') pc.need.printer && pc.print !== 'wrong' && pc.print !== 'offline' ? pc.phase = 'queue' : nothing(pc, 'The print queue is empty.');
+    else if (name === 'printer') pc.need.printer && pc.print !== 'wrong' && pc.print !== 'offline' ? pc.phase = 'queue' : (pc.front = 'printer', nothing(pc, 'The print queue is empty.'));
     else if (pc.need.disk) { pc.phase = 'idle'; pc.win = 'check'; } else nothing(pc, 'This disk has plenty of room.');
   },
   bonus(S) { const pc = cur(S).pc; pc.bonus = !pc.bonus; },

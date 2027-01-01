@@ -52,6 +52,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 20px;margin-bottom:14px;f
 #screen .desk3 button.hov.hov{background:#0a3558!important;border-color:#fff}.dw{left:calc(50% + 62px)}.dlg.dw{top:47%}.dlg.dw header{display:flex;justify-content:space-between;align-items:center}#screen .dw header button{padding:0 12px;font-size:24px}
 #screen .drv{display:flex;align-items:center;gap:14px;width:100%;margin-top:10px;padding:12px 14px}.drv b{width:34px;text-align:left}.use{flex:1;height:22px;border:3px solid var(--ink);background:#fff}.use i{display:block;height:100%;background:#2fa74f}.use.full i{background:var(--red)}.drv span:last-child{width:84px;text-align:right}
 .sel{border:3px solid var(--ink);margin-top:8px;background:#fff}#screen .sel button,.sel span{display:block;width:100%;text-align:left;border:0;background:#fff;padding:4px 12px;font-size:18px;font-weight:500}#screen .sel button:hover{background:#dcebfa}#screen .sel button.on{background:var(--blue);color:#fff}
+.files.beside{padding-left:150px}.cmd.beside{left:138px}
 /* desk notes */
 .sticky{position:absolute;background:var(--note);border:2px solid var(--ink);padding:10px 12px;font-size:23px;line-height:1.25}#stick1{left:1692px;top:110px;width:212px;transform:rotate(2deg)}#stick2{left:22px;top:130px;width:200px;transform:rotate(-2deg)}
 /* storage and visitors */
