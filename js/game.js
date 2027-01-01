@@ -1,5 +1,5 @@
 // Rules only: no drawing in here. State S is plain JSON so it can be saved, restored and tested.
-import { CFG, DAYS, ITEMS, USERS, STRANGERS, REMOTE, COMBOS, PASSWORDS, APPROVED, NOT_APPROVED, JUNK, KEEP, JOBS, STUCK, STUCK_WHY, HARDWARE, ADS, THREATS, CHATTER, LAST_CALL, REPORTED, WEEKEND, STEPS, HOLD, STICKERS, DRIVE, DRIVE_STORY } from './data.js';
+import { CFG, DAYS, ITEMS, USERS, STRANGERS, REMOTE, COMBOS, PASSWORDS, APPROVED, NOT_APPROVED, JUNK, KEEP, JOBS, STUCK, STUCK_WHY, HARDWARE, ADS, THREATS, CHATTER, LAST_CALL, REPORTED, WEEKEND, AGAIN, STEPS, HOLD, STICKERS, DRIVE, DRIVE_STORY } from './data.js';
 
 export const fmt = m => { m = Math.floor(m); const h = Math.floor(m / 60); return `${(h + 11) % 12 + 1}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
 export const closing = S => DAYS[S.day].close ?? CFG.close;
@@ -10,24 +10,29 @@ const pick = (S, a) => a[Math.floor(rnd(S) * a.length)];
 const draw = (S, key, list) => { if (!S.bags[key]?.length) S.bags[key] = shuffle(S, list); return S.bags[key].pop(); };
 
 export function newGame(seed = Date.now() | 0, day = 0, week = [], record = {}) {
-  const S = { v: 8, seed, day, week, phase: 'title', clock: CFG.open, view: 'desk', app: null, sel: null, session: null, dir: false, down: false,
-    held: null, strikes: record.strikes || 0, done: 0, log: [], tickets: [], visitors: [], notes: [], nid: 1, sounds: [], said: 0, end: null, paused: false, dirty: true, bags: {}, okNext: false, quiet: 0, extra: record.extra || 0, lastCall: false, hurry: false, first: 0,
+  const S = { v: 9, seed, day, week, phase: 'title', clock: CFG.open, view: 'desk', app: null, sel: null, session: null, dir: false, down: false,
+    held: null, power: false, later: (record.later || []).filter(x => x.day > day), strikes: record.strikes || 0, done: 0, log: [], tickets: [], visitors: [], notes: [], nid: 1, sounds: [], said: 0, end: null, paused: false, dirty: true, bags: {}, okNext: false, quiet: 0, extra: record.extra || 0, lastCall: false, hurry: false, first: 0,
     pile: [], bench: [{ phase: 'empty' }, { phase: 'empty' }], heldPc: null, imaged: 0, stock: DAYS[day].pile ? 1 : null, blinked: false, told: false, chat: [], chatWith: null, toast: null };
   const d = DAYS[day], n = d.mix.length, count = k => d.mix.filter(x => x === k).length;
   S.bags.fraud = shuffle(S, Array.from({ length: count('password') }, (_, i) => i < (d.frauds || 0)));
   // On approval days, always ask for both a monitor and a computer: one approved, one not.
-  if (d.approvals) S.bags.item = shuffle(S, ['monitor', 'computer', ...shuffle(S, ['headset', 'mouse', 'keyboard']).slice(0, count('hw') - 2)]);
+  if (d.approvals) S.bags.item = shuffle(S, ['monitor', 'computer', ...shuffle(S, ['headset', 'mouse', 'keyboard', 'power']).slice(0, count('hw') - 2)]);
   S.okNext = rnd(S) < .5;
   // The first ticket of the day comes in some time in the first half hour. Mondays also start with what piled up over the weekend.
   const first = S.first = CFG.open + Math.round(rnd(S) * CFG.firstBy);
   d.mix.forEach((kind, i) => addTicket(S, kind, d.rush && i >= d.rush[1] ? d.rush[0] + (i - d.rush[1]) * 2 : Math.round(first + (d.last - first) * i / ((d.rush?.[1] ?? n) - 1) + (i ? rnd(S) * 12 - 6 : 0))));
   if (day && day % 5 === 0) for (let i = 1 + Math.floor(rnd(S) * 3); i > 0; i--) Object.assign(addTicket(S, pick(S, ['remote', 'remote', 'combo']), CFG.open), { sent: pick(S, WEEKEND), status: 'open' });
+  for (const x of (record.later || []).filter(x => x.day === day)) goBack(S, x.name, CFG.open + 50 + Math.round(rnd(S) * (closing(S) - CFG.open - 130)));
   for (const i of shuffle(S, d.mix.map((k, i) => k === 'hw' ? -1 : i).filter(i => i > 1)).slice(0, d.urgent || 0)) S.tickets[i].urgent = true;
   if (d.pile) {
     const holds = shuffle(S, Array.from({ length: d.pile }, (_, i) => i < (d.holds || 0)));
     S.pile = holds.map((hold, i) => ({ tag: `F9-${String(13 + day * 20 + i * 7).padStart(3, '0')}`, hold, sticker: hold ? pick(S, HOLD) : draw(S, 'sticker', STICKERS) }));
   }
   return S;
+}
+// Somebody whose cookies were not cleared properly comes back. Repeat visits do not count toward the quota.
+function goBack(S, name, at) {
+  const t = addTicket(S, 'cache', at); t.again = true; t.user = { ...USERS.find(u => u.name === name) }; [t.title, t.text] = pick(S, AGAIN);
 }
 function addTicket(S, kind, at) {
   const d = DAYS[S.day];
@@ -52,9 +57,9 @@ function addTicket(S, kind, at) {
     t.kind = 'remote'; let fixes;
     if (kind === 'combo') { const c = draw(S, 'combo', COMBOS.filter(c => c.fixes.every(f => f === 'popups' || d.tools.includes(f)))); fixes = c.fixes; t.title = c.title; t.text = c.text; }
     else if (kind === 'lastcall') { fixes = ['popups']; [t.title, t.text] = LAST_CALL; if (d.close) t.text = t.text.replace('five', 'noon'); }
-    else { const f = kind === 'remote' ? draw(S, 'fix', ['virus', 'browser', 'popups', ...d.tools.filter(x => x === 'printer' || x === 'disk')]) : kind; fixes = [f]; [t.title, t.text] = draw(S, 'text-' + f, REMOTE[f]); }
+    else { const f = kind === 'remote' ? draw(S, 'fix', ['virus', 'browser', 'popups', ...d.tools.filter(x => x !== 'virus' && x !== 'browser')]) : kind; fixes = [f]; [t.title, t.text, t.slow = false] = draw(S, 'text-' + f, REMOTE[f]); }
     t.fixes = [...fixes];
-    const pc = t.pc = { phase: 'idle', tool: null, p: 0, bonus: true, threats: [], popups: [], need: {}, jobs: [], files: [] };
+    const pc = t.pc = { phase: 'idle', tool: null, p: 0, bonus: true, threats: [], popups: [], need: {}, jobs: [], files: [], span: 'hour', wipe: { history: true, cookies: true, passwords: true }, cleared: null, angry: false };
     for (const f of fixes) if (f !== 'popups') pc.need[f] = true;
     if (fixes.includes('popups')) { pc.need.blocker = true; for (let k = 0; k < 6; k++) addPopup(S, pc); }
     if (pc.need.printer) {   // five jobs, one to four of them stuck
@@ -76,7 +81,7 @@ function keepBusy(S, dt) {
   const busy = S.visitors.length || open(S).some(usable);
   S.quiet = busy ? 0 : S.quiet + dt;
   // During an outage tickets still trickle in, and wait there for the network.
-  if (S.quiet < (S.down ? CFG.lull * 3.5 : CFG.lull) || S.clock > closing(S) - 10) return;
+  if (S.quiet < (S.down ? CFG.lull * 3.5 : d.lull ?? CFG.lull) || S.clock > closing(S) - 10) return;
   S.quiet = 0;
   const next = S.tickets.find(t => t.status === 'pending' && (S.down || usable(t)));
   if (next) next.at = S.clock;
@@ -95,8 +100,8 @@ export const open = S => S.tickets.filter(t => t.status === 'open');
 export const slaLeft = (S, t) => (t.sent ? Math.max(t.at, CFG.weekendSla) : t.at) + (t.urgent ? CFG.slaUrgent : CFG.sla) - S.clock;
 export const backLeft = (S, t) => t.fixedAt + CFG.giveBack - S.clock;
 export const visitor = S => S.visitors[0] || null;
-// A monitor takes both hands, so the computer is off limits until it is handed over or put back.
-export const handsFull = S => S.held === 'monitor';
+// Big things take both hands, so the computer is off limits until they are handed over or put back.
+export const handsFull = S => ['monitor', 'computer', 'keyboard', 'oldpc'].includes(S.held);
 const sound = (S, n) => S.sounds.push(n);
 export function note(S, text, kind = 'info', face = null) { S.notes.push({ id: S.nid++, text, kind, face, left: face ? 8 : kind === 'strike' ? 7 : 4.5 }); if (S.notes.length > 3) S.notes.shift(); S.dirty = true; }
 // A coworker sends a chat message. It shows as a notification on the monitor and waits in Chat.
@@ -115,12 +120,13 @@ function forgive(S) {
 }
 function finish(S, result, why) {
   if (S.end) return;
-  S.phase = 'end'; S.end = { result, why, clock: S.clock }; S.view = 'desk'; S.app = null; S.notes = []; S.held = null; S.heldPc = null; S.dirty = true; sound(S, result === 'pass' ? 'good' : 'strike');
+  S.phase = 'end'; S.end = { result, why, clock: S.clock }; S.view = 'desk'; S.app = null; S.notes = []; S.held = null; S.heldPc = null; S.power = false; S.dirty = true; sound(S, result === 'pass' ? 'good' : 'strike');
   if (result === 'pass') S.week = [...S.week, { done: S.done, strikes: S.log.length }];
 }
 // Both numbers have to be reached: all tasks, and enough of them computers.
 export const met = S => S.done >= DAYS[S.day].quota && S.imaged >= (DAYS[S.day].image || 0);
-function resolve(S, t, how = 'Closed') { t.status = 'done'; t.how = how; credit(S); }
+function resolve(S, t, how = 'Closed') { t.status = 'done'; t.how = t.again ? 'Closed, repeat' : how; if (!t.again) return credit(S);
+  sound(S, 'good'); S.dirty = true; note(S, 'Fixed for real this time. Repeat visits do not count toward your quota.'); }
 function credit(S, computer = false) {
   const d = DAYS[S.day], before = met(S), what = d.pile ? 'tasks' : 'tickets';
   S.done++; if (computer) S.imaged++; sound(S, 'good'); S.dirty = true;
@@ -166,7 +172,7 @@ export function tick(S, dt) {
         strike(S, `${t.user.name} reported you for staying on their computer after ticket ${t.id} was fixed.`); if (S.end) return;
       }
     }
-    if (pc && pc.phase === 'run' && !S.down) { pc.p += dt / (pc.tool === 'virus' ? 5 : 4); if (pc.p >= 1) { pc.p = 1; toolDone(S, t); } }
+    if (pc && pc.phase === 'run' && !S.down) { pc.p += dt / (pc.tool === 'virus' ? 5 : pc.tool === 'cache' ? CFG.clearing[pc.span] : 4); if (pc.p >= 1) { pc.p = 1; toolDone(S, t); } }
   }
   if (day.blink && !S.blinked && S.clock >= day.blink) {
     S.blinked = true; S.dirty = true; sound(S, 'strike'); const hit = S.bench.filter(b => b.phase === 'run'); hit.forEach(b => { b.p = 0; });
@@ -193,13 +199,16 @@ const nothing = (pc, msg) => { pc.phase = 'nothing'; pc.msg = msg; };
 function toolDone(S, t) {
   const pc = t.pc; S.dirty = true;
   if (pc.tool === 'virus') {
-    if (pc.need.virus) { pc.phase = 'threats'; pc.threats = shuffle(S, THREATS).slice(0, 3); sound(S, 'ticket'); }
+    if (pc.need.virus) { pc.phase = 'threats'; pc.threats = shuffle(S, THREATS).slice(0, 1 + Math.floor(rnd(S) * 4)); sound(S, 'ticket'); }
     else nothing(pc, 'Scan complete. No threats found.');
   } else if (pc.tool === 'browser') {
     if (!pc.need.browser) return nothing(pc, 'The browser was already up to date.');
     delete pc.need.browser; pc.phase = 'idle';
     if (pc.bonus) { pc.need.blocker = true; pc.regrow = null; for (let i = 0; i < 4; i++) addPopup(S, pc); note(S, 'The update brought friends, and they turned off the pop-up blocker.'); }
     checkFixed(S, t);
+  } else if (pc.tool === 'cache') {
+    pc.phase = 'cleared'; if (pc.wipe.cookies) pc.cleared = pc.span;
+    if (pc.wipe.passwords && !pc.angry) { pc.angry = true; strike(S, `Deleted every password ${t.user.name} had saved. They remember none of them.`); }
   } else if (pc.tool === 'printer') {
     if (pc.jobs.some(j => j.stuck)) return nothing(pc, 'The printer restarted and jammed again. Something in the queue is still stuck.');
     delete pc.need.printer; pc.phase = 'idle'; checkFixed(S, t);
@@ -212,6 +221,13 @@ function checkFixed(S, t) {
 const cur = S => ticket(S, S.session);
 const reopen = (S, t, why) => { t.reopened = true; S.app = 'tickets'; S.sel = t.id; strike(S, why); };
 
+// Clearing only part of the cookies may bring them back: last hour the same day, 24 hours later in the week.
+function comeBack(S, t) {
+  const span = t.pc.cleared; if (!span || span === 'all' || rnd(S) >= CFG.comeBack) return;
+  const at = S.clock + 30 + rnd(S) * 50, left = 4 - S.day % 5;
+  if (span === 'hour' && at < closing(S) - 35) goBack(S, t.user.name, at);
+  else if (left) S.later.push({ name: t.user.name, day: S.day + 1 + (span === 'hour' ? 0 : Math.floor(rnd(S) * left)) });
+}
 const putBack = S => { if (S.heldPc) { S.pile.push(S.heldPc); S.heldPc = null; } };
 // A station that is waiting for the player to press something.
 export const benchWaiting = S => S.bench.some(b => b.phase === 'idle' && b.step > 0 || b.phase === 'done');
@@ -230,11 +246,21 @@ export const act = {
     const pc = cur(S).pc; if (pc.phase === 'run') return;
     pc.tool = name; pc.p = 0;
     if (name === 'virus') pc.phase = 'run'; else if (name === 'browser') pc.phase = 'offer';
+    else if (name === 'cache') pc.need.cache ? pc.phase = 'browse' : nothing(pc, 'The browser data is fine.');
     else if (name === 'printer') pc.need.printer ? pc.phase = 'queue' : nothing(pc, 'The print queue is empty.');
     else pc.need.disk ? pc.phase = 'files' : nothing(pc, 'This disk has plenty of room.');
   },
   bonus(S) { const pc = cur(S).pc; pc.bonus = !pc.bonus; },
   update(S) { cur(S).pc.phase = 'run'; },
+  // Clear browsing data: how far back, which boxes, then reload the page.
+  span(S, k) { const pc = cur(S).pc; if (pc.phase === 'browse' && CFG.clearing[k]) pc.span = k; },
+  wipe(S, k) { const pc = cur(S).pc; if (pc.phase === 'browse') pc.wipe[k] = !pc.wipe[k]; },
+  clear(S) { const pc = cur(S).pc; if (pc.phase !== 'browse') return; if (!Object.values(pc.wipe).some(Boolean)) return note(S, 'Nothing is checked, so nothing was cleared.'); pc.p = 0; pc.phase = 'run'; },
+  reload(S) {
+    const t = cur(S), pc = t.pc; if (pc.phase !== 'cleared') return; sound(S, 'click');
+    if (!pc.cleared) return nothing(pc, 'The page reloaded, and it is still broken.');
+    delete pc.need.cache; pc.phase = 'idle'; checkFixed(S, t);
+  },
   cancel(S) { cur(S).pc.phase = 'idle'; },
   job(S, i) {
     const pc = cur(S).pc, j = pc.jobs[+i]; if (!j) return; sound(S, 'click');
@@ -259,7 +285,7 @@ export const act = {
   bait(S) { const pc = cur(S).pc; if (pc.popups.length < 10) addPopup(S, pc); sound(S, 'pop'); },
   close(S, id) {
     const t = ticket(S, +id); if (t.status !== 'open' || t.kind !== 'remote') return;
-    if (t.fixed) { resolve(S, t); if (S.session === t.id) S.session = null; S.app = 'tickets'; S.sel = t.id; }
+    if (t.fixed) { resolve(S, t); comeBack(S, t); if (S.session === t.id) S.session = null; S.app = 'tickets'; S.sel = t.id; }
     else reopen(S, t, `Closed ticket ${t.id} without fixing it. ${t.user.name} reopened it.`);
   },
   reset(S, id) {
@@ -273,6 +299,7 @@ export const act = {
     t.visit = 'denied'; resolve(S, t, 'Denied');
   },
   shelf(S, item) {
+    if (item === 'power') { S.power = !S.power; return sound(S, 'click'); }   // small enough to carry along with something else
     if (item === 'computer' && S.stock === 0 && S.held !== 'computer') return note(S, 'No finished computers on the shelf. Image one first.');
     putBack(S); S.held = S.held === item ? null : item; sound(S, 'click');
   },
@@ -298,19 +325,21 @@ export const act = {
   finishPc(S, i) { const b = S.bench[i]; if (b.phase !== 'done') return; S.bench[i] = { phase: 'empty' }; S.stock++; credit(S, true); },
   give(S) {
     const v = visitor(S); if (!v || v.gone > 0) return; const t = ticket(S, v.id);
-    if (!S.held) { v.say = `Just the ${thing(t)}, please. It should be on a shelf somewhere.`; return; }
-    if (S.heldPc) { v.say = `That one still says floor 9 on it. I will wait for the ${thing(t)}.`; return; }
-    const got = ITEMS[S.held].toLowerCase();
-    if (S.held !== t.item) { v.say = `That is a ${got}. I need a ${thing(t)}.`; return strike(S, `Tried to give ${t.user.name} a ${got} instead of a ${thing(t)}.`); }
-    if (S.held === 'computer' && S.stock) S.stock--;
-    S.held = null; t.visit = 'served'; v.gone = 2.2;
+    const pc = t.item === 'computer', cable = t.item === 'power' && S.power;
+    if (!S.held && !cable) { v.say = S.power ? `That is only a cable. I need a ${thing(t)}${pc ? ' to go with it' : ''}.` : `Just the ${thing(t)}${pc ? ' and a power cable' : ''}, please. It should be on a shelf somewhere.`; return; }
+    if (S.heldPc && !cable) { v.say = `That one still says floor 9 on it. I will wait for the ${thing(t)}.`; return; }
+    if (!cable && S.held !== t.item) { const got = ITEMS[S.held].toLowerCase(); v.say = `That is a ${got}. I need a ${thing(t)}.`; return strike(S, `Tried to give ${t.user.name} a ${got} instead of a ${thing(t)}.`); }
+    if (pc && !S.power) { v.say = 'Does it run on hope? I need a power cable too.'; return; }
+    if (pc && S.stock) S.stock--;
+    if (pc || cable) S.power = false;
+    if (!cable) S.held = null; t.visit = 'served'; v.gone = 2.2;
     if (t.valid) { v.say = 'Oh, it works already? Great. Bye.'; resolve(S, t); }
     else { v.say = 'Wow, that easy? I will tell everyone.'; fail(S, t, `Gave ${t.user.name} a ${thing(t)} that Bridget never approved.`); }
   },
   pause(S) { S.paused = !S.paused; },
 };
 const DESK_ACTS = ['app', 'shut', 'open', 'dir', 'remote', 'chat', 'close', 'reset', 'deny'];
-const REMOTE_ACTS = ['tool', 'bonus', 'update', 'cancel', 'job', 'file', 'quarantine', 'pop', 'bait', 'blocker'];
+const REMOTE_ACTS = ['tool', 'bonus', 'update', 'cancel', 'job', 'file', 'quarantine', 'pop', 'bait', 'blocker', 'span', 'wipe', 'clear', 'reload'];
 export function dispatch(S, name, arg) {
   if (S.paused && name !== 'pause') return;
   if (name === 'begin' ? S.phase !== 'title' : name === 'start' ? S.phase !== 'memo' : S.phase !== 'day') return;

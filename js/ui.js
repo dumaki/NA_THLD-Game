@@ -11,7 +11,7 @@ let S, last = 0, muted = false, audio;
 /* ---------- saving: remembers the next day to play, in this browser only ---------- */
 const KEY = 'helpless-desk';
 const load = () => { try { const d = JSON.parse(localStorage.getItem(KEY)); return d?.v === 1 && DAYS[d.day] && Array.isArray(d.week) ? d : null; } catch { return null; } };
-const store = (day, week, record = {}) => { try { localStorage.setItem(KEY, JSON.stringify({ v: 1, day, week, strikes: record.strikes || 0, extra: record.extra || 0 })); } catch {} };
+const store = (day, week, record = {}) => { try { localStorage.setItem(KEY, JSON.stringify({ v: 1, day, week, strikes: record.strikes || 0, extra: record.extra || 0, later: record.later || [] })); } catch {} };
 const fresh = () => { const d = load(); return newGame(undefined, d?.day ?? 0, d?.week ?? [], d ?? {}); };
 
 /* ---------- monitor ---------- */
@@ -23,7 +23,7 @@ function monitor() {
   const chats = S.chat.filter(m => !m.read).length, idle = S.tickets.filter(t => t.status === 'open' && t.fixed && S.session + S.app !== t.id + 'remote');
   const unread = open(S).filter(t => !t.read).length;
   return `<nav class="icons">${APPS.map(([id, n]) => btn('app', id, `<img src="art/icon-${id}.png" alt=""><span>${n}</span>${id === 'tickets' && unread ? `<em class="${open(S).some(t => !t.read && !t.late && t.warned) ? 'hot' : ''}">${unread}</em>` : id === 'chat' && chats ? `<em>${chats}</em>` : id === 'remote' && idle.length ? `<em class="${idle.some(t => t.nagged) ? 'hot' : ''}">!</em>` : ''}`, S.app === id ? 'on' : '')).join('')}</nav>
-  ${S.app ? ({ tickets, remote, email: () => locked('Email', 'Your mailbox is being created. Estimated time: 2 weeks.', 'You will be notified by email.'), chat })[S.app]() : ''}${toast()}${handsFull(S) ? '<div class="hands"><img src="art/item-monitor.png" alt=""><p>This monitor takes both hands. Hand it over, or put it back in storage, to use your computer.</p></div>' : ''}
+  ${S.app ? ({ tickets, remote, email: () => locked('Email', 'Your mailbox is being created. Estimated time: 2 weeks.', 'You will be notified by email.'), chat })[S.app]() : ''}${toast()}${handsFull(S) ? '<div class="hands"><img src="art/item-' + S.held + '.png" alt=""><p>Your hands are full. Hand this over, or put it back in storage, to use your computer.</p></div>' : ''}
   <footer><span>${DAYS[S.day].pile ? 'Tasks' : 'Tickets'} <b>${S.done} / ${DAYS[S.day].quota}</b></span>${DAYS[S.day].pile ? `<span>Computers <b>${S.imaged} / ${DAYS[S.day].image}</b></span>` : ''}<span>Write-ups <b class="${S.strikes ? 'bad' : ''}">${S.strikes} / ${CFG.strikes}</b></span>${met(S) || S.extra ? `<span>Favor <b>${S.extra % CFG.favor} / ${CFG.favor}</b>${S.extra >= CFG.favor ? ` (${Math.floor(S.extra / CFG.favor)} saved)` : ''}</span>` : ''}<time id="clock" class="${S.hurry && !met(S) ? 'hurry' : ''}">${fmt(S.clock)}</time></footer>`;
 }
 const letter = (m, foot) => `<section class="win letter"><header><b>${m.subject}</b></header><div class="body"><img src="art/face-${m.face}.png" alt=""><div><p class="from">From ${m.from}</p>${m.body.map(p => `<p>${p}</p>`).join('')}${m.fresh ? `<p class="fresh">${m.fresh}</p>` : ''}${foot}</div></div></section>`;
@@ -49,7 +49,7 @@ function tickets() {
   if (t && S.dir) d = directory(t);
   else if (t) d = `<h2>${t.title}</h2>${t.claim ? '' : `<p class="from">${t.user.name}, ${t.user.dept}${t.sent ? `. Sent ${t.sent}` : ''}</p>`}<p>${esc(t.text)}</p>` + (
     t.status === 'done' ? `<p class="stamp ok">${t.how}</p>` : t.status === 'failed' ? '<p class="stamp no">Missed</p>' :
-    t.item ? `<dl><dt>Needs</dt><dd>${ITEMS[t.item]}</dd><dt>Pickup</dt><dd>${fmt(t.pickup)} today</dd>${t.approval ? `<dt>Approved by</dt><dd>${t.approval}</dd>` : ''}</dl><p class="from">${t.visit === 'here' ? 'They are at your desk now.' : t.approval ? 'If this is approved, have it ready when they arrive.' : 'Get it from storage and hand it over when they arrive.'}</p>${t.approval ? `<p class="acts">${btn('deny', t.id, 'Deny request')}</p>` : ''}` :
+    t.item ? `<dl><dt>Needs</dt><dd>${ITEMS[t.item]}${t.item === 'computer' ? ' and power cable' : ''}</dd><dt>Pickup</dt><dd>${fmt(t.pickup)} today</dd>${t.approval ? `<dt>Approved by</dt><dd>${t.approval}</dd>` : ''}</dl><p class="from">${t.visit === 'here' ? 'They are at your desk now.' : t.approval ? 'If this is approved, have it ready when they arrive.' : 'Get it from storage and hand it over when they arrive.'}</p>${t.approval ? `<p class="acts">${btn('deny', t.id, 'Deny request')}</p>` : ''}` :
     t.claim ? claim(t) + `<p class="acts">${btn('dir', '', 'Open directory')}</p><p class="acts">${btn('reset', t.id, 'Reset password', 'go', S.down)}${btn('deny', t.id, 'Deny request')}</p>${S.down ? '<p class="from">No internet. Resets are offline until 11:45.</p>' : ''}` :
     `<p class="acts">${btn('remote', t.id, 'Remote in', 'go')}${btn('close', t.id, 'Close ticket')}</p>`);
   return win('Ticket queue', `<div class="queue">${rows || ''}</div><article>${d}</article>`, 'split');
@@ -59,8 +59,8 @@ const claim = t => `<dl><dt>Name</dt><dd>${t.claim.name}</dd><dt>Dept</dt><dd>${
 const directory = t => S.down ? `<div class="empty"><h2>No internet</h2><p>The staff directory cannot be reached. Try these steps:</p><ul><li>Check the network cable</li><li>Restart the router</li><li>Wait until 11:45, like Sherman said</li></ul><p class="acts">${btn('dir', '', 'Back')}</p></div>` : `<p class="cmp">Request: <b>${t.claim.name}</b>, ${t.claim.dept}, badge <b>${t.claim.badge}</b></p>
   <table><thead><tr><th>Name<th>Department<th>Badge</thead>${[...USERS].sort((a, b) => a.name.localeCompare(b.name)).map(u => `<tr><td>${u.name}<td>${u.dept}<td>${u.badge}`).join('')}</table>
   <p class="acts">${btn('reset', t.id, 'Reset password', 'go')}${btn('deny', t.id, 'Deny request')}${btn('dir', '', 'Back')}</p>`;
-const TOOLS = { virus: 'Run virus scan', browser: 'Update browser', printer: 'Print queue', disk: 'Clean up disk' };
-const RUN = { virus: 'Scanning', browser: 'Updating browser', printer: 'Restarting printer' };
+const TOOLS = { virus: 'Run virus scan', browser: 'Update browser', cache: 'Clear cookies', printer: 'Print queue', disk: 'Clean up disk' };
+const RUN = { virus: 'Scanning', browser: 'Updating browser', cache: 'Clearing browser data', printer: 'Restarting printer' };
 
 function remote() {
   if (S.down) return win('Remote access', '<div class="empty"><h2>No connection</h2><p>The network is down until 11:45. Sherman is aware. Sherman is the reason.</p></div>');
@@ -70,6 +70,8 @@ function remote() {
   let mid = '';
   if (run) mid = `<div class="dlg"><h3>${RUN[pc.tool]}</h3><p id="file">&nbsp;</p><div class="bar"><i id="bar" style="width:${pc.p * 100}%"></i></div></div>`;
   else if (pc.phase === 'offer') mid = `<div class="dlg"><h3>Browser update</h3><p>A new version may be available.</p><label><input type="checkbox" id="bonus" data-act="bonus"${pc.bonus ? ' checked' : ''}> Also install the Weather Pal toolbar and its partners</label><p class="acts">${btn('update', '', 'Update', 'go')}${btn('cancel', '', 'Cancel')}</p></div>`;
+  else if (pc.phase === 'browse') mid = `<div class="dlg data"><h3>Clear browser data</h3><p class="span">${Object.entries({ hour: 'Last hour', day: 'Last 24 hours', all: 'All time' }).map(([k, n]) => btn('span', k, n, pc.span === k ? 'on' : '').replace('<button', `<button aria-pressed="${pc.span === k}"`)).join('')}</p>${Object.entries({ history: 'History', cookies: 'Cookies and cache', passwords: 'Saved passwords' }).map(([k, n]) => `<label><input type="checkbox" data-act="wipe" data-arg="${k}"${pc.wipe[k] ? ' checked' : ''}> ${n}</label>`).join('')}<p class="acts">${btn('clear', '', 'Clear data', 'go')}${btn('cancel', '', 'Cancel')}</p></div>`;
+  else if (pc.phase === 'cleared') mid = `<div class="dlg"><h3>Data cleared</h3><p>The old page is still open. It does not know yet.</p>${btn('reload', '', 'Reload page', 'go')}</div>`;
   else if (pc.phase === 'threats') mid = `<div class="dlg"><h3>${pc.threats.length} threat${pc.threats.length > 1 ? 's' : ''} found</h3>${pc.threats.map(f => `<p class="threat"><code>${f}</code>${btn('quarantine', f, 'Quarantine')}</p>`).join('')}</div>`;
   else if (pc.phase === 'nothing') mid = `<div class="dlg"><h3>${pc.msg}</h3><p>Whatever is wrong, it is not that.</p>${btn('cancel', '', 'OK')}</div>`;
   else if (pc.phase === 'queue') mid = `<div class="dlg list"><h3>Print queue</h3>${pc.jobs.map((j, i) => `<p><span>${j.name}<small>${j.stuck ? j.why ?? 'Jammed' : 'Waiting'}</small></span>${btn('job', i, 'Cancel')}</p>`).join('')}<div class="acts">${btn('update', '', 'Restart printer', 'go')}${btn('cancel', '', 'Back')}</div></div>`;
@@ -77,10 +79,11 @@ function remote() {
   else if (t.fixed) mid = `<div class="dlg good"><h3>All fixed</h3><p>${t.user.name} is typing "thank".</p><p class="back" data-sla="${t.id}">${back(t)}</p>${btn('close', t.id, 'Close ticket', 'go')}</div>`;
   else if (pc.need.virus) mid = '<div class="files">' + ['payment_required', 'payment_required (2)', 'novel.locked', 'READ_ME_OR_ELSE'].map(f => `<span>${f}</span>`).join('') + '</div>';
   else if (pc.need.browser) mid = '<div class="dlg old"><h3>This browser is not supported</h3><p>You are 11 versions behind. The page is trying its best.</p></div>';
+  else if (pc.need.cache) mid = '<div class="dlg old"><h3>Welcome back, undefined</h3><p>This page was saved on a different day, for a different person. It is happy with how it looks.</p></div>';
   else if (pc.need.printer) mid = `<div class="dlg"><h3>Printer: busy</h3><p>${pc.jobs.length} jobs in the queue. The printer is humming.</p></div>`;
   else if (pc.need.disk) mid = '<div class="dlg"><h3>Disk full</h3><p>0 bytes free. Your report was not saved. Neither was the other one.</p></div>';
   const pops = pc.popups.map(p => `<div class="pop h${p.hue}${p.left ? ' l' : ''}" style="left:${p.x}%;top:${p.y}%"><header>${btn('pop', p.id, '&times;', 'x').replace('<button', '<button aria-label="Close pop-up"')}</header><b>${p.ad}</b>${btn('bait', '', 'Claim now')}</div>`).join('');
-  return win(`Connected to ${t.user.name}`, `<div class="tools"><p><b>${t.title}</b></p>${DAYS[S.day].tools.map(k => btn('tool', k, TOOLS[k], '', run)).join('')}<p class="from">Pop-ups: close them all, then turn on the blocker.</p>${btn('open', t.id, 'Back to ticket')}</div><div class="pc">${mid}<div class="blocker">Pop-up blocker: <b>${pc.need.blocker ? 'off' : 'on'}</b>${pc.need.blocker ? btn('blocker', '', 'Turn on') : ''}</div>${pops}</div>`, 'split rem');
+  return win(`Connected to ${t.user.name}`, `<div class="tools"><p><b>${t.title}</b></p>${DAYS[S.day].tools.map(k => btn('tool', k, TOOLS[k], '', run)).join('')}<p class="from">Pop-ups: close all, turn on blocker.</p>${btn('open', t.id, 'Back to ticket')}</div><div class="pc">${mid}<div class="blocker">Pop-up blocker: <b>${pc.need.blocker ? 'off' : 'on'}</b>${pc.need.blocker ? btn('blocker', '', 'Turn on') : ''}</div>${pops}</div>`, 'split rem' + (t.slow && !t.fixed ? ' slow' : ''));
 }
 function ending() {
   const e = S.end, ok = e.result === 'pass', q = DAYS[S.day].quota, last = S.day === DAYS.length - 1, friday = S.day % 5 === 4, monday = S.day - S.day % 5, r = REVIEWS[S.day];
@@ -98,15 +101,15 @@ function render() {
   $('screen').innerHTML = monitor();
   const sc2 = document.querySelector('#screen .queue'); if (sc2 && sc && S.phase === 'day') sc2.scrollTop = sc;
   const ms = document.querySelector('.msgs'); if (ms) ms.scrollTop = ms.scrollHeight;
-  for (const b of document.querySelectorAll('[data-item]')) { b.classList.toggle('out', S.held === b.dataset.item); b.disabled = S.phase !== 'day'; }
+  for (const b of document.querySelectorAll('[data-item]')) { b.classList.toggle('out', b.dataset.item === 'power' ? S.power : S.held === b.dataset.item); b.disabled = S.phase !== 'day'; }
   const v = visitor(S), t = v && ticket(S, v.id);
   $('visitor').hidden = !v;
   if (v) {
     $('visitor').className = v.gone > 0 ? 'bye' : '';
     const src = `art/user-${t.user.art}.png`; if ($('vimg').getAttribute('src') !== src) $('vimg').src = src;
-    $('vimg').alt = t.user.name; $('bubble').textContent = v.say || `Hi, ${t.user.name.split(' ')[0]} from ${t.user.dept}. I'm here for my ${ITEMS[t.item].toLowerCase()}.`;
+    $('vimg').alt = t.user.name; $('bubble').textContent = v.say || `Hi, ${t.user.name.split(' ')[0]} from ${t.user.dept}. I'm here for my ${ITEMS[t.item].toLowerCase()}${t.item === 'computer' ? ' and power cable' : ''}.`;
   }
-  $('held').hidden = !S.held; if (S.held) { $('himg').src = `art/item-${S.held}.png`; $('hname').textContent = S.heldPc ? `Holding: old computer ${S.heldPc.tag}` : `Holding: ${ITEMS[S.held].toLowerCase()}`; }
+  $('held').hidden = !S.held && !S.power; if (S.held || S.power) { $('himg').src = `art/item-${S.held || 'power'}.png`; $('hname').textContent = 'Holding: ' + [S.heldPc ? `old computer ${S.heldPc.tag}` : S.held && ITEMS[S.held].toLowerCase(), S.power && 'power cable'].filter(Boolean).join(' and '); }
   storage();
   $('notes').innerHTML = S.notes.map(n => `<p class="${n.kind}">${n.face ? `<img src="art/face-${n.face}.png" alt="">` : ''}<span>${esc(n.text)}</span></p>`).join('');
   $('notes').className = S.view === 'storage' ? 'high' : '';
@@ -153,11 +156,36 @@ function watchEnd() {
 }
 
 /* ---------- input ---------- */
+/* ---------- slow computers: a page cannot slow the real mouse, so hide it and draw one that trails behind ---------- */
+const lag = { on: false, x: 0, y: 0, mx: -1, my: -1, moved: 0, at: 0, el: null, hov: null };
+addEventListener('pointermove', e => { if (e.pointerType === 'touch') return; lag.moved += Math.hypot(e.clientX - lag.mx, e.clientY - lag.my); lag.mx = e.clientX; lag.my = e.clientY; lag.at = performance.now(); });
+// What the slow cursor is pointing at.
+function under() {
+  const root = document.documentElement; root.classList.remove('lag'); const el = document.elementFromPoint(lag.x, lag.y); root.classList.add('lag');
+  return el?.closest('[data-act]') ?? el?.closest('label')?.querySelector('[data-act]');
+}
+function slowMouse(dt) {
+  const box = S.phase === 'day' && !S.paused && S.view === 'desk' && !handsFull(S) && document.querySelector('.rem.slow .body')?.getBoundingClientRect();
+  const on = !!box && lag.mx >= box.left && lag.mx < box.right && lag.my >= box.top && lag.my < box.bottom;
+  if (on !== lag.on) {
+    lag.on = on; document.documentElement.classList.toggle('lag', on); lag.hov?.classList.remove('hov'); lag.hov = null;
+    lag.el ??= document.body.appendChild(Object.assign(document.createElement('div'), { id: 'cursor', innerHTML: '<svg width="24" height="30" viewBox="0 0 24 30"><path d="M2 2v22l5.5-5 4 9 4-2-4-8.500h8z" fill="#fff" stroke="#000" stroke-width="2" stroke-linejoin="round"/></svg>' }));
+    lag.el.hidden = !on; if (on) { lag.x = lag.mx; lag.y = lag.my; }
+  }
+  if (on) {   // 30% slower than the hand, then it drifts the rest of the way once the hand stops
+    const dx = lag.mx - lag.x, dy = lag.my - lag.y, d = Math.hypot(dx, dy), step = Math.min(d, lag.moved * CFG.slowMouse + (performance.now() - lag.at > 90 ? 260 * dt : 0));
+    if (d) { lag.x += dx / d * step; lag.y += dy / d * step; }
+    lag.el.style.transform = `translate(${lag.x - 2}px,${lag.y - 2}px)`;
+    const h = under(); if (h !== lag.hov) { lag.hov?.classList.remove('hov'); h?.classList.add('hov'); lag.hov = h; }
+  }
+  lag.moved = 0;
+}
 document.addEventListener('click', e => {
-  const b = e.target.closest('[data-act]'); if (!b || b.disabled) return;
+  const slow = lag.on && e.detail > 0 && e.pointerType !== 'touch'; if (slow) e.preventDefault();   // keyboard and touch are not slowed
+  const b = slow ? under() : e.target.closest('[data-act]'); if (!b || b.disabled) return;
   try { audio ??= new AudioContext(); } catch {}
   const { act: a, arg } = b.dataset;
-  if (a === 'next') { const d = +arg, week = d % 5 ? S.week : []; const record = S.end.result === 'pass' && d > S.day ? { strikes: S.strikes, extra: S.extra } : {}; S = newGame(undefined, d, week, record); S.phase = 'memo'; store(d, week, record); }
+  if (a === 'next') { const d = +arg, week = d % 5 ? S.week : []; const record = S.end.result === 'pass' && d > S.day ? { strikes: S.strikes, extra: S.extra, later: S.later.filter(x => x.day >= d) } : {}; S = newGame(undefined, d, week, record); S.phase = 'memo'; store(d, week, record); }
   else if (a === 'jump') { S = newGame(undefined, +arg); S.phase = 'memo'; }
   else if (a === 'turn') turn(+arg);
   else if (a === 'mute') { muted = !muted; b.textContent = muted ? 'Sound off' : 'Sound on'; }
@@ -179,18 +207,19 @@ function fit() { const k = Math.min(innerWidth / 1920, innerHeight / 1080); $('s
 addEventListener('resize', fit);
 
 function frame(now) {
-  tick(S, Math.min(.1, (now - last) / 1000 || 0)); last = now;
+  const dt = Math.min(.1, (now - last) / 1000 || 0); tick(S, dt); last = now;
   if (S.dirty) { watchEnd(); render(); }
   const c = $('clock'); if (c) { const x = fmt(S.clock); if (c.textContent !== x) c.textContent = x; }
   for (const e of document.querySelectorAll('[data-sla]')) { const x = sla(ticket(S, +e.dataset.sla)); if (e.textContent !== x) e.textContent = x; }
   const pc = S.session && ticket(S, S.session).pc, bar = $('bar');
   if (bar && pc) { bar.style.width = pc.p * 100 + '%'; $('file').textContent = pc.tool === 'virus' ? FILES[Math.floor(pc.p * 24) % FILES.length] : `${Math.round(pc.p * 100)}% of something`; }
   S.bench.forEach((b, i) => { const x = $('bar' + i); if (x && b.phase === 'run') x.style.width = b.p * 100 + '%'; });
+  slowMouse(dt);
   for (const n of S.sounds.splice(0)) play(n);
   requestAnimationFrame(frame);
 }
 // Load art that first appears mid-game, so nothing pops in late.
 function preload() { for (const n of [...['brett', 'toshi', 'kenny', 'darius', 'bridget', 'brooke', 'sherman'].map(f => 'face-' + f), ...new Set(USERS.map(u => 'user-' + u.art)), 'item-oldpc', 'pile-computers']) (preload.kept ??= []).push(Object.assign(new Image(), { src: `art/${n}.png` })); }
-function boot(d) { S = d?.S?.v === 8 ? d.S : fresh(); if (d?.S && S.phase === 'day') S.paused = true; S.dirty = true; fit(); render(); preload(); window.__game = { get S() { return S; }, go: (d, seed) => { S = newGame(seed, d); }, tick: s => { for (let i = 0; i < s * 10; i++) tick(S, .1); } }; requestAnimationFrame(frame); }
+function boot(d) { S = d?.S?.v === 9 ? d.S : fresh(); if (d?.S && S.phase === 'day') S.paused = true; S.dirty = true; fit(); render(); preload(); window.__game = { lag, get S() { return S; }, go: (d, seed) => { S = newGame(seed, d); }, tick: s => { for (let i = 0; i < s * 10; i++) tick(S, .1); } }; requestAnimationFrame(frame); }
 const hot = window.claude?.hot; hot?.snapshot?.(() => ({ S: { ...S, sounds: [] } }));
 hot?.ready ? hot.ready(boot) : boot(hot?.data);

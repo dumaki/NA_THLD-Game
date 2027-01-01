@@ -10,43 +10,47 @@ export const CFG = {
   regrow: [5, 2.5],            // real seconds before pop-ups return with the blocker off, then between each one
   sla: 30, slaWarn: 10,        // in-game minutes to open a new ticket, and when the warning starts
   weekendSla: 540,             // weekend tickets start their SLA at 9:00
+  clearing: { hour: 1.5, day: 3, all: 6 },   // real seconds to clear browsing data
+  comeBack: .5,                // chance that someone returns after a partial clear
+  slowMouse: .7,               // mouse speed on a slow computer
   firstBy: 30,                 // the first ticket arrives within this many minutes of 8:00
   lull: 2,                     // real seconds with nothing to do before more work appears
   favor: 3,                    // extra tickets needed to cancel a write-up
   favorMax: 2,                 // most cancels a player can have saved up
 };
 // One entry per day. quota = tickets Corporate wants. mix = arrival order, spread evenly from first to last.
-//   virus browser popups printer disk = that remote fix   remote = any fix unlocked so far
+//   virus browser popups cache printer disk = that remote fix   remote = any fix unlocked so far
 //   combo = two problems in one   password = badge check   hw = hardware pickup
 // rate and patience override CFG, so later days run faster and people wait less.
 // close = when the shift ends, if it is not 5:00. last = when the last planned ticket arrives. The queue never dries up before closing.
+// lull = overrides CFG.lull, for quieter days.
 // rush = [minute, n]: every ticket from number n on arrives together at that minute.
 // tools = what Remote access offers. frauds = how many password requests are fake. approvals = big hardware needs Bridget's OK.
 export const DAYS = [
-  { quota: 3, close: 720, last: 640, pickup: 60, mix: ['remote', 'hw', 'remote', 'hw', 'remote'], tools: ['virus', 'browser'], rules: 'You leave at 12:00. Open new tickets within 30 minutes.' },
-  { quota: 5, close: 720, rate: 1.5, patience: 60, last: 655, pickup: 60, mix: ['printer', 'hw', 'remote', 'remote', 'hw', 'printer'], tools: ['virus', 'browser', 'printer'],
-    rules: 'Printers: cancel every stuck job, then restart.' },
-  { quota: 6, close: 720, rate: 1.4, patience: 58, last: 660, pickup: 60, mix: ['remote', 'password', 'hw', 'password', 'remote', 'printer', 'hw', 'password'], frauds: 2, tools: ['virus', 'browser', 'printer'],
+  { quota: 3, lull: 12, close: 720, last: 640, pickup: 60, mix: ['remote', 'hw', 'remote', 'hw', 'remote'], tools: ['virus', 'browser'], rules: 'You leave at 12:00. Open new tickets within 30 minutes.' },
+  { quota: 5, lull: 8, close: 720, rate: 1.5, patience: 60, last: 655, pickup: 60, mix: ['printer', 'hw', 'cache', 'remote', 'hw', 'printer'], tools: ['virus', 'browser', 'cache', 'printer'],
+    rules: 'Printers: cancel stuck jobs, restart. Cookies: keep the passwords.' },
+  { quota: 6, close: 720, rate: 1.4, patience: 58, last: 660, pickup: 60, mix: ['remote', 'password', 'hw', 'password', 'remote', 'printer', 'hw', 'password'], frauds: 2, tools: ['virus', 'browser', 'cache', 'printer'],
     rules: 'Passwords: name, dept and badge must all match the directory. If not, deny.' },
-  { quota: 8, close: 720, rate: 1.25, patience: 50, last: 585, rush: [620, 7], pickup: 55, mix: ['disk', 'hw', 'password', 'remote', 'hw', 'disk', 'remote', 'password', 'remote', 'hw', 'printer'], frauds: 1, approvals: true, tools: ['virus', 'browser', 'printer', 'disk'],
+  { quota: 8, close: 720, rate: 1.25, patience: 50, last: 585, rush: [620, 7], pickup: 55, mix: ['disk', 'hw', 'password', 'remote', 'hw', 'disk', 'remote', 'password', 'remote', 'hw', 'printer'], frauds: 1, approvals: true, tools: ['virus', 'browser', 'cache', 'printer', 'disk'],
     rules: 'Monitors and computers: Bridget approves, or deny. Disks: delete .avi .exe .tmp only.' },
-  { quota: 14, rate: 1.5, patience: 60, last: 860, pickup: 75, mix: ['remote', 'hw', 'combo', 'password', 'hw', 'disk', 'password', 'hw', 'remote', 'combo', 'hw', 'printer', 'remote'], frauds: 1, approvals: true, outage: [660, 705], tools: ['virus', 'browser', 'printer', 'disk'],
+  { quota: 14, rate: 1.5, patience: 60, last: 860, pickup: 75, mix: ['remote', 'hw', 'combo', 'password', 'hw', 'disk', 'password', 'hw', 'remote', 'combo', 'hw', 'printer', 'remote'], frauds: 1, approvals: true, outage: [660, 705], tools: ['virus', 'browser', 'cache', 'printer', 'disk'],
     rules: 'Stay until 5:00. Outage 11:00 to 11:45. Check badges and approvals. Keep documents.' },
   // Week 2: imaging. pile = old computers delivered, image = how many must be dealt with, holds = how many carry a legal hold,
   // urgent = tickets with the short SLA, blink = minute the power flickers. quota counts tickets and computers together.
-  { quota: 15, rate: 1.65, patience: 64, last: 860, pickup: 75, mix: ['remote', 'hw', 'printer', 'password', 'remote', 'hw', 'disk', 'remote', 'password', 'combo'], frauds: 1, approvals: true, pile: 5, image: 3, tools: ['virus', 'browser', 'printer', 'disk'],
+  { quota: 15, rate: 1.65, patience: 64, last: 860, pickup: 75, mix: ['remote', 'hw', 'printer', 'password', 'remote', 'hw', 'disk', 'remote', 'password', 'combo'], frauds: 1, approvals: true, pile: 5, image: 3, tools: ['virus', 'browser', 'cache', 'printer', 'disk'],
     rules: '3 of them computers. Order: PXE Boot, Modern Image, Reseal.' },
-  { quota: 17, rate: 1.6, patience: 64, last: 860, pickup: 75, mix: ['disk', 'password', 'hw', 'remote', 'combo', 'hw', 'printer', 'remote', 'password', 'hw', 'remote'], frauds: 1, approvals: true, pile: 6, image: 4, holds: 2, tools: ['virus', 'browser', 'printer', 'disk'],
+  { quota: 17, rate: 1.6, patience: 64, last: 860, pickup: 75, mix: ['disk', 'password', 'hw', 'remote', 'combo', 'hw', 'printer', 'remote', 'password', 'hw', 'remote'], frauds: 1, approvals: true, pile: 6, image: 4, holds: 2, tools: ['virus', 'browser', 'cache', 'printer', 'disk'],
     rules: '4 of them computers. Legal hold sticker: set it aside, never wipe it.' },
-  { quota: 19, rate: 1.45, patience: 62, last: 870, pickup: 75, mix: ['remote', 'hw', 'password', 'printer', 'combo', 'hw', 'disk', 'password', 'remote', 'hw', 'remote', 'printer', 'combo'], frauds: 1, approvals: true, pile: 7, image: 5, holds: 2, blink: 780, tools: ['virus', 'browser', 'printer', 'disk'],
+  { quota: 19, rate: 1.45, patience: 62, last: 870, pickup: 75, mix: ['remote', 'hw', 'password', 'printer', 'combo', 'hw', 'disk', 'password', 'remote', 'hw', 'remote', 'printer', 'combo'], frauds: 1, approvals: true, pile: 7, image: 5, holds: 2, blink: 780, tools: ['virus', 'browser', 'cache', 'printer', 'disk'],
     rules: '5 of them computers. Power blinks at 1:00. Set aside legal holds.' },
-  { quota: 22, rate: 1.25, patience: 60, last: 880, pickup: 75, mix: ['remote', 'password', 'hw', 'disk', 'remote', 'combo', 'hw', 'printer', 'password', 'remote', 'hw', 'disk', 'combo', 'remote', 'password', 'printer'], frauds: 2, approvals: true, pile: 8, image: 6, holds: 2, urgent: 4, tools: ['virus', 'browser', 'printer', 'disk'],
+  { quota: 22, rate: 1.25, patience: 60, last: 880, pickup: 75, mix: ['remote', 'password', 'hw', 'disk', 'remote', 'combo', 'hw', 'printer', 'password', 'remote', 'hw', 'disk', 'combo', 'remote', 'password', 'printer'], frauds: 2, approvals: true, pile: 8, image: 6, holds: 2, urgent: 4, tools: ['virus', 'browser', 'cache', 'printer', 'disk'],
     rules: '6 of them computers. Urgent tickets: open within 15 minutes.' },
-  { quota: 25, rate: 1.2, patience: 60, last: 880, pickup: 75, mix: ['remote', 'hw', 'password', 'combo', 'printer', 'remote', 'hw', 'disk', 'password', 'combo', 'remote', 'hw', 'printer', 'password', 'remote', 'hw', 'disk'], frauds: 2, approvals: true, pile: 9, image: 6, holds: 3, urgent: 4, blink: 840, tools: ['virus', 'browser', 'printer', 'disk'],
+  { quota: 25, rate: 1.2, patience: 60, last: 880, pickup: 75, mix: ['remote', 'hw', 'password', 'combo', 'printer', 'remote', 'hw', 'disk', 'password', 'combo', 'remote', 'hw', 'printer', 'password', 'remote', 'hw', 'disk'], frauds: 2, approvals: true, pile: 9, image: 6, holds: 3, urgent: 4, blink: 840, tools: ['virus', 'browser', 'cache', 'printer', 'disk'],
     rules: '6 of them computers. Power blinks at 2:00. Every rule applies.' },
 ];
 export const ITEMS = {
-  headset: 'Headset', mouse: 'Mouse', keyboard: 'Keyboard', monitor: 'Monitor', computer: 'Computer',
+  headset: 'Headset', mouse: 'Mouse', keyboard: 'Keyboard', monitor: 'Monitor', computer: 'Computer', power: 'Power cable',
 };
 // art = which user-N.png they use. badge is what the directory says.
 export const USERS = [
@@ -67,11 +71,13 @@ export const USERS = [
 ];
 // Names used by some fake password requests. None of them are in the directory.
 export const STRANGERS = ['Todd Nyborg', 'Patrick Mullins', 'Wanda Cho', 'Regional Manager', 'Carl From Upstairs'];
+// A true at the end means the computer is slow: the mouse lags on it until it is fixed.
 export const REMOTE = {
   virus: [
     ['Files renaming themselves', 'Everything on my desktop is now called "payment_required". I did open an attachment, but it was from a prince.'],
     ['Computer is haunted', 'A program I never installed keeps opening my files, then closing them. It has read my whole novel. It had no notes.'],
-    ['Slow, and also threatening', 'My computer got very slow after I plugged in a USB stick from the parking lot. Finders keepers, right?'],
+    ['Slow, and also threatening', 'My computer got very slow after I plugged in a USB stick from the parking lot. Finders keepers, right?', true],
+    ['Computer is slow', 'I move the mouse, and a while later the mouse moves. We are in a long-distance relationship. Something is running, and it is not me.', true],
   ],
   browser: [
     ['Timesheet site rejects me', 'It says my browser is "no longer supported". Neither am I, but I still show up.'],
@@ -91,13 +97,20 @@ Object.assign(REMOTE, {
     ['Nothing will print', 'I pressed Print 14 times to be sure. Now nobody on this floor can print, and they have formed a circle around me.'],
     ['Printer only hums', 'It hums when I print. It is not even a good tune. There may be something stuck in the queue.'],
   ],
+  cache: [
+    ['Website remembers too much', 'The travel site still greets me as the person who had this desk before me. I think I need my cookies cleared. Not the ones in my drawer.'],
+    ['Page is stuck on last month', 'The schedule only shows last month, no matter how I ask. A coworker said "clear your cache", then walked away.'],
+    ['Logged in as nobody', 'The expense site says "Welcome back, undefined". I have been called worse. Please clear whatever it is you people clear.'],
+  ],
   disk: [
     ['No space left on disk', 'I cannot save my report because the disk is full. I have no idea what could be using it. Please ignore the videos.'],
     ['Computer says it is full', 'It says it is full. I also had a big lunch, but I can still save a file.'],
     ['Cannot save anything', 'Every time I save, it says "disk full". I have been retyping the same document since Tuesday.'],
+    ['Computer is slow and heavy', 'My computer got slow right after it said the disk was full. I picked it up, and I do think it is heavier.', true],
   ],
 });
 export const COMBOS = [
+  { fixes: ['cache', 'popups'], title: 'Cookies, and also ads', text: 'The supply site keeps showing me an old page, and the ads on top of it are very new. I need the cookies cleared and the ads gone.' },
   { fixes: ['virus', 'popups'], title: 'Clicked one tiny thing', text: 'I clicked an ad. Now there are pop-ups everywhere, and also my files have new names. I would like both of those undone.' },
   { fixes: ['browser', 'popups'], title: 'Ads on my antique browser', text: 'The payroll site says my browser is too old, but I can barely read that because of all the pop-ups.' },
   { fixes: ['virus', 'browser'], title: 'Everything at once', text: 'My browser is too old for the benefits site, so I got a new one from a site called free-browzer. Now something is renaming my files.' },
@@ -121,10 +134,16 @@ export const HARDWARE = {
   mouse: ['Mouse double-clicks everything', 'One click is two clicks. I have ordered 400 chairs. I need a new mouse.'],
   keyboard: ['Kyboard missing a ky', 'On of th kys fll off. You can probably gss which on. Nd a nw kyboard.'],
   monitor: ['Monitor has a line through it', 'There is a green line down my screen. I drew the quarterly chart around it. I need a replacement monitor.'],
+  power: ['Something ate my power cable', 'There are bite marks on my power cable. We do not have pets on this floor. I need a new cable, and maybe an explanation.'],
   computer: ['Computer smells like toast', 'It was not near any toast. I need a replacement computer, and maybe a window.'],
 };
 // Arrives shortly before 5:00 on full-shift days.
 export const LAST_CALL = ['Quick question before you go', 'I know it is almost five. It is only a small thing. It is several small things, and they are all on my screen.'];
+// Repeat visits after a partial cookie clearing.
+export const AGAIN = [
+  ['It came back', 'The page is broken again, in exactly the same way. Did you clear all of it, or only the parts you liked?'],
+  ['Me again', 'It worked for a while, and I told people about you. Now it is broken again, and I have told them that too.'],
+];
 // When weekend tickets were sent.
 export const WEEKEND = ['Saturday, 2:14 AM', 'Saturday, 11:40 PM', 'Sunday, 6:02 AM', 'Sunday, 4:55 PM', 'Friday, 5:01 PM'];
 // Bridget, when someone complains that you never closed their ticket.
@@ -150,13 +169,13 @@ export const DRIVE = ['11,000 photos of the same sandwich.', 'A resume, updated 
 export const MEMOS = [
   { from: 'Bridget, Help Desk Manager', face: 'bridget', subject: 'Welcome to the team', body: [
     'Your predecessor left suddenly, so your training is this memo.',
-    'Work the ticket queue. If a ticket describes a computer problem, remote in and fix it. If it asks for hardware, it lists a pickup time. Take the item off the shelf in storage and hand it over when they show up.',
+    'Work the ticket queue. If a ticket describes a computer problem, remote in and fix it. If it asks for hardware, it lists a pickup time. Take it off the shelf in storage and hand it over when they show up.',
     'You leave at noon this week, and Corporate needs 3 closed tickets first. Write-ups stay on your record from week to week, and every 3 tickets past the quota cancels one. At three, you meet Brooke in HR. Nobody meets her twice.'],
     fresh: 'Open every ticket within 30 minutes of it arriving, or that is a write-up. Once a computer is fixed, close the ticket within 30 minutes, because people want their computers back. For pop-ups, close them all, then turn on the blocker, or they return.' },
   { from: 'Bridget, Help Desk Manager', face: 'bridget', subject: 'Day 2: you came back', body: [
     'Corporate saw that you closed 3 tickets yesterday and concluded that you can close 5 by noon.',
     'They have also asked us to call tickets "opportunities". We will not be doing that.'],
-    fresh: 'New: printers. Remote in, open the print queue, cancel every job that is stuck, then restart the printer. There can be up to four. Leave the ones that say Waiting.' },
+    fresh: 'New: printers. Remote in, open the print queue, cancel every job that is stuck, then restart the printer. Leave the ones that say Waiting. Also new: clearing cookies. Pick how far back, uncheck Passwords, clear, then reload the page. All time is slow, but a shortcut may bring them back, and repeat visits do not count.' },
   { from: 'Brooke, Human Resources', face: 'brooke', subject: 'Day 3: are people who they say they are?', body: [
     'Somebody has been asking the Help Desk for other people\'s passwords. We know this because the last person at your desk handed out nine of them.',
     'Corporate would like 6 tickets by noon. Denying a fake request counts as one.'],
