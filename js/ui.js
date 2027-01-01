@@ -1,4 +1,4 @@
-import { CFG, DAYS, ITEMS, USERS, MEMOS, FOUND, REVIEWS, FILES, STEPS, CHATTER } from './data.js';
+import { CFG, DAYS, ITEMS, USERS, MEMOS, FOUND, REVIEWS, FILES, SCREENS, CHATTER, HACKS, PRINTER } from './data.js';
 import { newGame, tick, dispatch, fmt, ticket, live, open, visitor, handsFull, slaLeft, backLeft, met, benchWaiting } from './game.js';
 
 const $ = id => document.getElementById(id);
@@ -18,13 +18,14 @@ const fresh = () => { const d = load(); return newGame(undefined, d?.day ?? 0, d
 
 /* ---------- monitor ---------- */
 const APPS = [['tickets', 'Tickets'], ['remote', 'Remote access'], ['email', 'Email'], ['chat', 'Chat']];
+const ICON_KEYS = { t: 'tickets', r: 'remote', e: 'email', c: 'chat' };
 function monitor() {
   if (S.phase === 'title') return `<div class="boot"><h1>The Help(less) Desk</h1><p>start "Day ${S.day + 1}.exe"<i></i></p>${btn('begin', '', S.day ? `Continue day ${S.day + 1}` : 'Clock in', 'big')}<div class="skip"><span>Testing shortcut, jump to day</span>${DAYS.map((_, i) => btn('jump', i, i + 1)).join('')}</div></div>`;
   if (S.phase === 'memo') return letter(MEMOS[S.day], btn('start', '', 'Start the day', 'big'));
   if (S.phase === 'end') return ending();
   const chats = S.chat.filter(m => !m.read).length, idle = S.tickets.filter(t => t.status === 'open' && t.fixed && S.session + S.app !== t.id + 'remote');
   const unread = open(S).filter(t => !t.read).length;
-  return `<nav class="icons">${APPS.map(([id, n]) => btn('app', id, `<img src="art/icon-${id}.png" alt=""><span>${n}</span>${id === 'tickets' && unread ? `<em class="${open(S).some(t => !t.read && !t.late && t.warned) ? 'hot' : ''}">${unread}</em>` : id === 'chat' && chats ? `<em>${chats}</em>` : id === 'remote' && idle.length ? `<em class="${idle.some(t => t.nagged) ? 'hot' : ''}">!</em>` : ''}`, S.app === id ? 'on' : '')).join('')}</nav>
+  return `<nav class="icons">${APPS.map(([id, n]) => btn('app', id, `<img src="art/icon-${id}.png" alt=""><span><u>${n[0]}</u>${n.slice(1)}</span>${id === 'tickets' && unread ? `<em class="${open(S).some(t => !t.read && !t.late && t.warned) ? 'hot' : ''}">${unread}</em>` : id === 'chat' && chats ? `<em>${chats}</em>` : id === 'remote' && idle.length ? `<em class="${idle.some(t => t.nagged) ? 'hot' : ''}">!</em>` : ''}`, S.app === id ? 'on' : '')).join('')}</nav>
   ${S.app ? ({ tickets, remote, email: () => locked('Email', 'Your mailbox is being created. Estimated time: 2 weeks.', 'You will be notified by email.'), chat })[S.app]() : ''}${toast()}${handsFull(S) ? '<div class="hands"><img src="art/item-' + S.held + '.png" alt=""><p>Your hands are full. Hand this over, or put it back in storage, to use your computer.</p></div>' : ''}
   <footer><span>${DAYS[S.day].pile ? 'Tasks' : 'Tickets'} <b>${S.done} / ${DAYS[S.day].quota}</b></span>${DAYS[S.day].pile ? `<span>Computers <b>${S.imaged} / ${DAYS[S.day].image}</b></span>` : ''}<span>Write-ups <b class="${S.strikes ? 'bad' : ''}">${S.strikes} / ${CFG.strikes}</b></span>${met(S) || S.extra ? `<span>Favor <b>${S.extra % CFG.favor} / ${CFG.favor}</b>${S.extra >= CFG.favor ? ` (${Math.floor(S.extra / CFG.favor)} saved)` : ''}</span>` : ''}<time id="clock" class="${S.hurry && !met(S) ? 'hurry' : ''}">${fmt(S.clock)}</time></footer>`;
 }
@@ -59,11 +60,19 @@ function tickets() {
 
 const claim = t => `<dl><dt>Name</dt><dd>${t.claim.name}</dd><dt>Dept</dt><dd>${t.claim.dept}</dd><dt>Badge</dt><dd>${t.claim.badge}</dd></dl>`;
 const directory = t => S.down ? `<div class="empty"><h2>No internet</h2><p>The staff directory cannot be reached. Try these steps:</p><ul><li>Check the network cable</li><li>Restart the router</li><li>Wait until 11:45, like Sherman said</li></ul><p class="acts">${btn('dir', '', 'Back')}</p></div>` : `<p class="cmp">Request: <b>${t.claim.name}</b>, ${t.claim.dept}, badge <b>${t.claim.badge}</b></p>
-  <table><thead><tr><th>Name<th>Department<th>Badge</thead>${[...USERS].sort((a, b) => a.name.localeCompare(b.name)).map(u => `<tr><td>${u.name}<td>${u.dept}<td>${u.badge}`).join('')}</table>
+  <table><thead><tr><th>In the office today<th>Department<th>Badge</thead>${[...S.staff].sort((a, b) => a.name.localeCompare(b.name)).map(u => `<tr><td>${u.name}<td>${u.dept}<td>${u.badge}`).join('')}</table>
   <p class="acts">${btn('reset', t.id, 'Reset password', 'go')}${btn('deny', t.id, 'Deny request')}${btn('dir', '', 'Back')}</p>`;
 const TOOLS = { virus: 'Run virus scan', browser: 'Update browser', cache: 'Clear cookies', printer: 'Print queue', disk: 'Clean up disk' };
-const RUN = { virus: 'Scanning', browser: 'Updating browser', cache: 'Clearing browser data', printer: 'Restarting printer' };
+const RUN = { virus: 'Scanning', browser: 'Updating browser', cache: 'Clearing browser data', printer: 'Restarting printer', search: 'Searching for printers', print: 'Printing', empty: 'Emptying the trash' };
 
+// Windows opened from the icons on a full computer.
+function diskWindow(pc) {
+  const w = (title, body, acts = '') => `<div class="dlg list dw"><header><h3>${title}</h3>${btn('dsk', 'shut', '&times;').replace('<button', '<button aria-label="Close window"')}</header>${body}${acts ? `<div class="acts">${acts}</div>` : ''}</div>`;
+  if (pc.win === 'check') return pc.files.length ? w('Largest files', pc.files.map((f, i) => `<p><span>${f.name}</span>${btn('file', i, 'Delete')}</p>`).join('')) : w('Check drive', '<p>No large files found. Whatever is using the space, it is small, or it is hiding.</p>');
+  if (pc.win === 'folder') return w('Drives', pc.drives.map((d, i) => btn('dsk', 'drive-' + i, `<b>${d.name}</b><span class="use${d.full ? ' full' : ''}"><i style="width:${d.used}%"></i></span><span>${d.used}% full</span>`, 'drv')).join(''));
+  if (pc.win === 'temp') return w(`${pc.drives.find(d => d.full).name} Temp`, pc.temps.length ? `<div class="sel">${pc.temps.map((f, i) => btn('dsk', 'sel-' + i, f, pc.sel.includes(f) ? 'on' : '').replace('<button', `<button aria-pressed="${pc.sel.includes(f)}"`)).join('')}</div>` : '<p>This folder is empty. The files are in the trash, still taking up space.</p>', pc.temps.length ? btn('dsk', 'all', 'Select all') + btn('dsk', 'delete', 'Delete', 'go') : btn('dsk', 'trash', 'Open trash', 'go'));
+  return w('Trash', pc.trash.length ? `<div class="sel off">${pc.trash.map(f => `<span>${f}</span>`).join('')}</div>` : '<p>The trash is empty. Somebody here is organized.</p>', pc.trash.length ? btn('dsk', 'empty', 'Empty trash', 'go') : '');
+}
 function remote() {
   if (S.down) return win('Remote access', '<div class="empty"><h2>No connection</h2><p>The network is down until 11:45. Sherman is aware. Sherman is the reason.</p></div>');
   const t = S.session && ticket(S, S.session);
@@ -77,15 +86,25 @@ function remote() {
   else if (pc.phase === 'threats') mid = `<div class="dlg"><h3>${pc.threats.length} threat${pc.threats.length > 1 ? 's' : ''} found</h3>${pc.threats.map(f => `<p class="threat"><code>${f}</code>${btn('quarantine', f, 'Quarantine')}</p>`).join('')}</div>`;
   else if (pc.phase === 'nothing') mid = `<div class="dlg"><h3>${pc.msg}</h3><p>Whatever is wrong, it is not that.</p>${btn('cancel', '', 'OK')}</div>`;
   else if (pc.phase === 'queue') mid = `<div class="dlg list"><h3>Print queue</h3>${pc.jobs.map((j, i) => `<p><span>${j.name}<small>${j.stuck ? j.why ?? 'Jammed' : 'Waiting'}</small></span>${btn('job', i, 'Cancel')}</p>`).join('')}<div class="acts">${btn('update', '', 'Restart printer', 'go')}${btn('cancel', '', 'Back')}</div></div>`;
-  else if (pc.phase === 'files') mid = `<div class="dlg list"><h3>Largest files</h3>${pc.files.map((f, i) => `<p><span>${f.name}</span>${btn('file', i, 'Delete')}</p>`).join('')}</div>`;
-  else if (t.fixed) mid = `<div class="dlg good"><h3>All fixed</h3><p>${t.user.name} is typing "thank".</p><p class="back" data-sla="${t.id}">${back(t)}</p>${btn('close', t.id, 'Close ticket', 'go')}</div>`;
+  else if (t.fixed) mid = `<div class="dlg good"><h3>All fixed</h3><p>${t.user.name} is typing "thank".</p><p class="back" data-sla="${t.id}">${back(t)}</p>${btn('close', t.id, 'Close ticket (space)', 'go')}</div>`;
+  else if (pc.need.virus && pc.look && pc.look !== 'files') mid = '';
   else if (pc.need.virus) mid = '<div class="files">' + ['payment_required', 'payment_required (2)', 'novel.locked', 'READ_ME_OR_ELSE'].map(f => `<span>${f}</span>`).join('') + '</div>';
   else if (pc.need.browser) mid = '<div class="dlg old"><h3>This browser is not supported</h3><p>You are 11 versions behind. The page is trying its best.</p></div>';
   else if (pc.need.cache) mid = '<div class="dlg old"><h3>Welcome back, undefined</h3><p>This page was saved on a different day, for a different person. It is happy with how it looks.</p></div>';
+  else if (pc.need.printer && pc.print === 'wrong') mid = pc.sub === 'doc'
+    ? `<div class="dlg doc"><h3>report.doc</h3><p>Quarterly report, final version, for real this time.</p><i></i><i></i><i></i>${btn('prn', 'open', 'Print', 'go')}</div>`
+    : `<div class="dlg"><h3>Print</h3><p>Choose a printer:</p><div class="drop">${btn('prn', 'drop', `<span>${pc.pick}</span><span aria-hidden="true">&#9662;</span>`).replace('<button', `<button aria-expanded="${pc.drop}"`)}${pc.drop ? `<div>${pc.opts.map((o, i) => btn('prn', 'pick-' + i, o[0])).join('')}</div>` : ''}</div>${pc.msg ? `<p class="oops">${pc.msg}</p>` : ''}<p class="acts">${btn('prn', 'go', 'Print', 'go')}${btn('prn', 'back', 'Cancel')}</p></div>`;
+  else if (pc.need.printer && pc.print === 'offline') mid = `<div class="dlg set"><h3>${pc.sub === 'found' ? 'Devices found' : 'Printer settings'}</h3><div><div class="dev">${pc.sub === 'found' ? pc.opts.map((o, i) => btn('prn', 'found-' + i, o[0])).join('') : pc.added ? `<p><b>${PRINTER}</b><span>Offline</span></p>` : '<p>No printers added.</p>'}</div><div class="side">${pc.sub === 'found' ? btn('prn', 'back', 'Back') : btn('prn', 'trouble', 'Troubleshoot') + btn('prn', 'add', 'Add') + btn('prn', 'remove', 'Remove')}</div></div><p class="oops">${pc.msg || '&nbsp;'}</p></div>`;
   else if (pc.need.printer) mid = `<div class="dlg"><h3>Printer: busy</h3><p>${pc.jobs.length} jobs in the queue. The printer is humming.</p></div>`;
+  else if (pc.need.disk && pc.win) mid = diskWindow(pc);
   else if (pc.need.disk) mid = '<div class="dlg"><h3>Disk full</h3><p>0 bytes free. Your report was not saved. Neither was the other one.</p></div>';
+  // A full computer shows its desktop icons.
+  if (pc.need.disk) mid = `<div class="desk3">${[['check', 'drive', 'Check drive'], ['folder', 'folder', 'Folder'], ['trash', 'trash', 'Trash']].map(([a, img, n]) => btn('dsk', a, `<img src="art/pc-${img}.png" alt=""><span>${n}</span>`, pc.win === a ? 'on' : '', run)).join('')}</div>` + mid;
+  // The command prompt and the flashing box stay up behind everything else until the virus is gone.
+  if (pc.need.virus && pc.look === 'hacker') mid = '<div class="cmd" aria-label="Command prompt, typing by itself"><header>Command Prompt</header><pre id="hack" aria-hidden="true"></pre></div>' + mid;
+  if (pc.need.virus && pc.look === 'call') mid = `<div class="call" id="call"><b>${pc.ransom[0]}</b><span>${pc.ransom[1]}</span><strong>${pc.ransom[2]}</strong></div>` + mid;
   const pops = pc.popups.map(p => `<div class="pop h${p.hue}${p.left ? ' l' : ''}" style="left:${p.x}%;top:${p.y}%"><header>${btn('pop', p.id, '&times;', 'x').replace('<button', '<button aria-label="Close pop-up"')}</header><b>${p.ad}</b>${btn('bait', '', 'Claim now')}</div>`).join('');
-  return win(`Connected to ${t.user.name}`, `<div class="tools"><p><b>${t.title}</b></p>${DAYS[S.day].tools.map(k => btn('tool', k, TOOLS[k], '', run)).join('')}<p class="from">Pop-ups: close all, turn on blocker.</p>${btn('open', t.id, 'Back to ticket')}</div><div class="pc">${mid}<div class="blocker">Pop-up blocker: <b>${pc.need.blocker ? 'off' : 'on'}</b>${pc.need.blocker ? btn('blocker', '', 'Turn on') : ''}</div>${pops}</div>`, 'split rem' + (t.slow && !t.fixed ? ' slow' : ''));
+  return win(`Connected to ${t.user.name}`, `<div class="tools"><p><b>${t.title}</b></p>${DAYS[S.day].tools.filter(k => k !== 'disk').map(k => btn('tool', k, TOOLS[k], '', run)).join('')}<p class="from">Pop-ups: close all, turn on blocker.</p>${btn('open', t.id, '<u>B</u>ack to ticket')}</div><div class="pc">${mid}<div class="blocker">Pop-up blocker: <b>${pc.need.blocker ? 'off' : 'on'}</b>${pc.need.blocker ? btn('blocker', '', 'Turn on') : ''}</div>${pops}</div>`, 'split rem' + (t.slow && !t.fixed ? ' slow' : ''));
 }
 function ending() {
   const e = S.end, ok = e.result === 'pass', q = DAYS[S.day].quota, last = S.day === DAYS.length - 1, friday = S.day % 5 === 4, monday = S.day - S.day % 5, r = REVIEWS[S.day];
@@ -137,13 +156,15 @@ function storage() {
   $('stock').textContent = `${S.stock - (S.held === 'computer' ? 1 : 0)} ready`;
   $('pile').disabled = !live; $('pile').classList.toggle('out', !S.pile.length); $('left').textContent = S.pile.length ? `${S.pile.length} left` : 'All gone';
   S.bench.forEach((b, i) => {
+    $('bench' + i).classList.toggle('red', b.phase === 'flash');
     const sticker = b.pc ? `<p class="tag">${b.pc.tag} <mark>${b.pc.sticker}</mark></p>` : '';
     $('bench' + i).innerHTML = `<h3>Station ${i + 1}</h3>` + (
       b.phase === 'empty' ? `<p>No computer</p>${btn('place', i, 'Put computer here', S.heldPc ? 'go' : '')}` :
-      b.phase === 'placed' ? `${sticker}<p class="two">${btn('usb', i, 'Plug in USB', 'go')}${DAYS[S.day].holds ? btn('aside', i, 'Set aside') : ''}</p>` :
-      b.phase === 'run' ? `${sticker}<p>${STEPS[b.step]} is running</p><div class="bar"><i id="bar${i}" style="width:${b.p * 100}%"></i></div>` :
-      b.phase === 'done' ? `<p>Clean, sealed, and slightly sad.</p>${btn('finishPc', i, 'Put on shelf', 'go')}` :
-      `${sticker}${b.found ? `<p class="found">Found: ${b.found}</p>` : ''}${b.err ? `<p class="err">${b.err}</p>` : ''}<p class="three">${STEPS.map((s, n) => btn('step', `${i}-${n}`, s)).join('')}</p>`);
+      b.phase === 'placed' ? `${sticker}<p class="two">${btn('f12', i, 'F12 for Options', 'go')}${DAYS[S.day].holds ? btn('aside', i, 'Set aside') : ''}</p>` :
+      b.phase === 'run' ? `${sticker}<p>${SCREENS[b.step].find(o => o[2])[2]}</p><div class="bar"><i id="bar${i}" style="width:${b.p * 100}%"></i></div>` :
+      b.phase === 'flash' ? `<p class="nodev">${b.err}</p>` :
+      b.phase === 'done' ? `<p>Shut down and ready to hand over. Slightly sad.</p>${btn('finishPc', i, 'Put on shelf', 'go')}` :
+      `${sticker}${b.err ? `<p class="err">${b.err}</p>` : b.found && b.step === 1 ? `<p class="found">Found: ${b.found}</p>` : ''}<p class="three">${SCREENS[b.step].map(o => btn('step', `${i}-${o[0]}`, o[1])).join('')}</p>`);
   });
 }
 function turn(view) { S.paused || dispatch(S, 'view', view); }
@@ -238,16 +259,40 @@ document.addEventListener('click', e => {
   if (S.dirty) { watchEnd(); render(); }
 });
 document.addEventListener('keydown', e => {
-  if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+  // In the temp folder, Ctrl+A and Delete work like they would on a real computer.
+  const temp = S.phase === 'day' && S.view === 'desk' && !S.paused && document.querySelector('.dw [data-arg=all]');
+  if (temp && (e.key === 'Delete' || (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a')) { e.preventDefault(); const pc = ticket(S, S.session).pc; if (e.key === 'Delete') dispatch(S, 'dsk', 'delete'); else if (pc.sel.length < pc.temps.length) dispatch(S, 'dsk', 'all'); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  // The browser would let space press whichever button was clicked last, which could close or deny by accident. Enter still does.
+  if (e.key === ' ' && S.phase === 'day' && e.target.type !== 'checkbox') e.preventDefault();
+  if (e.repeat) return;
   const k = e.key.toLowerCase();
+  // Shortcuts for one button on the remote screen. Space never closes a ticket from the ticket window.
+  const only = k === 'b' ? '.rem .tools [data-act=open]' : k === ' ' ? '.rem .dlg.good [data-act=close]' : '';
+  if (only) { const b = S.phase === 'day' && S.view === 'desk' && !S.paused && document.querySelector(only); if (b) { dispatch(S, b.dataset.act, b.dataset.arg); } return; }
   if (k === 'a' || k === 'arrowleft') turn('storage'); else if (k === 'w' || k === 'arrowup') turn('office');
   else if (k === 's' || k === 'arrowdown' || k === 'd' || k === 'arrowright') turn('desk');
+  else if (ICON_KEYS[k]) { if (S.view !== 'desk') return; dispatch(S, 'app', ICON_KEYS[k]); }   // only while sitting at the desk
   else if (k === 'p' || k === 'escape') dispatch(S, 'pause'); else return;
   if (S.phase === 'day') e.preventDefault();
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden && S?.phase === 'day' && !S.paused) dispatch(S, 'pause'); });
 function fit() { const k = Math.min(innerWidth / 1920, innerHeight / 1080); $('stage').style.transform = `translate(${(innerWidth - 1920 * k) / 2}px,${(innerHeight - 1080 * k) / 2}px) scale(${k})`; }
 addEventListener('resize', fit);
+
+// Line n of the hacker's screen: always the same for the same n, so redraws never make it jump.
+const calm = matchMedia('(prefers-reduced-motion:reduce)');
+let hackT = 0;
+function hackLine(n) {
+  const r = k => { const x = Math.sin(n * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
+  if (n % 3 === 0) return HACKS[(n / 3 * 7) % HACKS.length];
+  return n % 3 === 1 ? Array.from({ length: 4 + Math.floor(r(0) * 15) }, (_, k) => Math.floor(r(k + 1) * 256).toString(16).padStart(2, '0')).join(' ') : `0x${Math.floor(r(1) * 1e9).toString(16)}  ${'#'.repeat(1 + Math.floor(r(2) * 28))} ${Math.floor(r(3) * 100)}%`;
+}
+function infected(dt) {
+  if (!S.paused) hackT += dt;
+  const pre = $('hack'), call = $('call'); if (call) call.classList.toggle('on', !calm.matches && hackT % 1 < .5);
+  if (pre) { const top = Math.floor(hackT * (calm.matches ? 1 : 12)); if (pre.dataset.top !== String(top)) { pre.dataset.top = top; pre.textContent = Array.from({ length: 22 }, (_, k) => hackLine(top + k)).join('\n') + '_'; } }
+}
 
 function frame(now) {
   const dt = Math.min(.1, (now - last) / 1000 || 0); tick(S, dt); last = now;
@@ -257,12 +302,12 @@ function frame(now) {
   const pc = S.session && ticket(S, S.session).pc, bar = $('bar');
   if (bar && pc) { bar.style.width = pc.p * 100 + '%'; $('file').textContent = pc.tool === 'virus' ? FILES[Math.floor(pc.p * 24) % FILES.length] : `${Math.round(pc.p * 100)}% of something`; }
   S.bench.forEach((b, i) => { const x = $('bar' + i); if (x && b.phase === 'run') x.style.width = b.p * 100 + '%'; });
-  slowMouse(dt); theme(dt); firedSong();
+  slowMouse(dt); infected(dt); theme(dt); firedSong();
   for (const n of S.sounds.splice(0)) play(n);
   requestAnimationFrame(frame);
 }
 // Load art that first appears mid-game, so nothing pops in late.
-function preload() { for (const n of [...['brett', 'toshi', 'kenny', 'darius', 'bridget', 'brooke', 'sherman'].map(f => 'face-' + f), ...new Set(USERS.map(u => 'user-' + u.art)), 'item-oldpc', 'pile-computers']) (preload.kept ??= []).push(Object.assign(new Image(), { src: `art/${n}.png` })); }
-function boot(d) { S = d?.S?.v === 9 ? d.S : fresh(); if (d?.S && S.phase === 'day') S.paused = true; S.dirty = true; fit(); render(); preload(); window.__game = { lag, song, sad, clips: CLIPS, get audio() { return audio; }, get S() { return S; }, go: (d, seed) => { S = newGame(seed, d); }, tick: s => { for (let i = 0; i < s * 10; i++) tick(S, .1); } }; requestAnimationFrame(frame); }
+function preload() { for (const n of [...['brett', 'toshi', 'kenny', 'darius', 'bridget', 'brooke', 'sherman'].map(f => 'face-' + f), ...new Set(USERS.map(u => 'user-' + u.art)), 'item-oldpc', 'pile-computers', 'pc-drive', 'pc-folder', 'pc-trash']) (preload.kept ??= []).push(Object.assign(new Image(), { src: `art/${n}.png` })); }
+function boot(d) { S = d?.S?.v === 10 ? d.S : fresh(); if (d?.S && S.phase === 'day') S.paused = true; S.dirty = true; fit(); render(); preload(); window.__game = { lag, song, sad, clips: CLIPS, get audio() { return audio; }, get S() { return S; }, go: (d, seed) => { S = newGame(seed, d); }, tick: s => { for (let i = 0; i < s * 10; i++) tick(S, .1); } }; requestAnimationFrame(frame); }
 const hot = window.claude?.hot; hot?.snapshot?.(() => ({ S: { ...S, sounds: [] } }));
 hot?.ready ? hot.ready(boot) : boot(hot?.data);

@@ -1,5 +1,5 @@
 // Rules only: no drawing in here. State S is plain JSON so it can be saved, restored and tested.
-import { CFG, DAYS, ITEMS, USERS, STRANGERS, REMOTE, COMBOS, PASSWORDS, APPROVED, NOT_APPROVED, JUNK, KEEP, JOBS, STUCK, STUCK_WHY, HARDWARE, ADS, THREATS, CHATTER, LAST_CALL, REPORTED, WEEKEND, AGAIN, STEPS, HOLD, STICKERS, DRIVE, DRIVE_STORY } from './data.js';
+import { CFG, DAYS, ITEMS, USERS, STRANGERS, REMOTE, COMBOS, PASSWORDS, APPROVED, NOT_APPROVED, JUNK, KEEP, JOBS, STUCK, STUCK_WHY, DISKS, DRIVES, TEMPS, TRASHED, PRINTING, PRINTER, NOT_PRINTERS, TO_TXT, NOT_DEVICES, TROUBLE, VIRUS_LOOKS, RANSOMS, HARDWARE, ADS, THREATS, CHATTER, LAST_CALL, REPORTED, WEEKEND, AGAIN, SCREENS, NO_DEVICE, BOOT_ERRORS, HOLD, STICKERS, DRIVE, DRIVE_STORY } from './data.js';
 
 export const fmt = m => { m = Math.floor(m); const h = Math.floor(m / 60); return `${(h + 11) % 12 + 1}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
 export const closing = S => DAYS[S.day].close ?? CFG.close;
@@ -10,9 +10,12 @@ const pick = (S, a) => a[Math.floor(rnd(S) * a.length)];
 const draw = (S, key, list) => { if (!S.bags[key]?.length) S.bags[key] = shuffle(S, list); return S.bags[key].pop(); };
 
 export function newGame(seed = Date.now() | 0, day = 0, week = [], record = {}) {
-  const S = { v: 9, seed, day, week, phase: 'title', clock: CFG.open, view: 'desk', app: null, sel: null, session: null, dir: false, down: false,
+  const S = { v: 10, staff: [], seed, day, week, phase: 'title', clock: CFG.open, view: 'desk', app: null, sel: null, session: null, dir: false, down: false,
     held: null, power: false, later: (record.later || []).filter(x => x.day > day), strikes: record.strikes || 0, done: 0, log: [], tickets: [], visitors: [], notes: [], nid: 1, sounds: [], said: 0, end: null, paused: false, dirty: true, bags: {}, okNext: false, quiet: 0, extra: record.extra || 0, lastCall: false, hurry: false, first: 0,
     pile: [], bench: [{ phase: 'empty' }, { phase: 'empty' }], heldPc: null, imaged: 0, stock: DAYS[day].pile ? 1 : null, blinked: false, told: false, chat: [], chatWith: null, toast: null };
+  // Today's people: anyone due back about their cookies, then a random pick of the rest.
+  const due = (record.later || []).filter(x => x.day === day).map(x => x.name);
+  S.staff = [...USERS.filter(u => due.includes(u.name)), ...shuffle(S, USERS.filter(u => !due.includes(u.name)))].slice(0, CFG.staff);
   const d = DAYS[day], n = d.mix.length, count = k => d.mix.filter(x => x === k).length;
   S.bags.fraud = shuffle(S, Array.from({ length: count('password') }, (_, i) => i < (d.frauds || 0)));
   // On approval days, always ask for both a monitor and a computer: one approved, one not.
@@ -37,7 +40,7 @@ function goBack(S, name, at) {
 function addTicket(S, kind, at) {
   const d = DAYS[S.day];
   let user, tries = 0;
-  do user = draw(S, 'user', USERS); while (++tries < 14 && S.tickets.some(t => t.user.name === user.name && (t.status === 'open' || t.status === 'pending')));
+  do user = draw(S, 'user', S.staff); while (++tries < 14 && S.tickets.some(t => t.user.name === user.name && (t.status === 'open' || t.status === 'pending')));
   const t = { id: 1041 + S.day * 50 + S.tickets.length * 3, at, user: { ...user }, status: 'pending', read: false, fixed: false };
   if (kind === 'hw') {
     t.kind = 'hw'; t.item = draw(S, 'item', Object.keys(ITEMS)); [t.title, t.text] = HARDWARE[t.item];
@@ -49,24 +52,39 @@ function addTicket(S, kind, at) {
     t.claim = { name: t.user.name, dept: t.user.dept, badge: t.user.badge };
     if (!t.valid) {
       const how = Math.floor(rnd(S) * 3);
-      if (how === 0) t.claim.name = pick(S, STRANGERS);
-      else if (how === 1) t.claim.dept = pick(S, USERS.filter(u => u.dept !== t.user.dept)).dept;
+      if (how === 0) t.claim.name = rnd(S) < .65 ? t.user.fake : pick(S, STRANGERS);
+      else if (how === 1) t.claim.dept = pick(S, S.staff.filter(u => u.dept !== t.user.dept)).dept;
       else { const b = [...t.user.badge], j = Math.floor(rnd(S) * 3); if (b[j] !== b[j + 1]) [b[j], b[j + 1]] = [b[j + 1], b[j]]; else b[j] = String((+b[j] + 1) % 10); t.claim.badge = b.join(''); }
     }
   } else {
     t.kind = 'remote'; let fixes;
     if (kind === 'combo') { const c = draw(S, 'combo', COMBOS.filter(c => c.fixes.every(f => f === 'popups' || d.tools.includes(f)))); fixes = c.fixes; t.title = c.title; t.text = c.text; }
     else if (kind === 'lastcall') { fixes = ['popups']; [t.title, t.text] = LAST_CALL; if (d.close) t.text = t.text.replace('five', 'noon'); }
-    else { const f = kind === 'remote' ? draw(S, 'fix', ['virus', 'browser', 'popups', ...d.tools.filter(x => x !== 'virus' && x !== 'browser')]) : kind; fixes = [f]; [t.title, t.text, t.slow = false] = draw(S, 'text-' + f, REMOTE[f]); }
+    else { const f = kind === 'remote' ? draw(S, 'fix', ['virus', 'browser', 'popups', ...d.tools.filter(x => x !== 'virus' && x !== 'browser')]) : kind; fixes = [f]; const p = f === 'printer' ? draw(S, 'print', ['queue', 'wrong', 'offline']) : ''; if (p) t.print = p;
+      [t.title, t.text, t.slow = false] = PRINTING[p] ? draw(S, 'text-' + p, PRINTING[p]) : draw(S, 'text-' + f, REMOTE[f]); }
     t.fixes = [...fixes];
     const pc = t.pc = { phase: 'idle', tool: null, p: 0, bonus: true, threats: [], popups: [], need: {}, jobs: [], files: [], span: 'hour', wipe: { history: true, cookies: true, passwords: true }, cleared: null, angry: false };
     for (const f of fixes) if (f !== 'popups') pc.need[f] = true;
     if (fixes.includes('popups')) { pc.need.blocker = true; for (let k = 0; k < 6; k++) addPopup(S, pc); }
-    if (pc.need.printer) {   // five jobs, one to four of them stuck
+    if (pc.need.virus) {     // one of three screens
+      const k = /called "payment/.test(t.text) ? 'files' : 'any';
+      pc.look = draw(S, 'look-' + k, VIRUS_LOOKS[k]); if (pc.look === 'call') pc.ransom = draw(S, 'ransom', RANSOMS);
+    }
+    if (pc.need.printer) pc.print = t.print || 'queue';
+    if (pc.print === 'wrong') Object.assign(pc, { sub: 'doc', msg: '', drop: false, pick: TO_TXT[0], opts: shuffle(S, [TO_TXT, [PRINTER], draw(S, 'notprn', NOT_PRINTERS)]) });
+    if (pc.print === 'offline') Object.assign(pc, { sub: 'list', msg: '', added: true, opts: shuffle(S, [[PRINTER], draw(S, 'notdev', NOT_DEVICES)]) });
+    if (pc.print === 'queue') {   // five jobs, one to four of them stuck
       const bad = 1 + Math.floor(rnd(S) * 4), why = shuffle(S, STUCK_WHY);
       pc.jobs = shuffle(S, [...shuffle(S, STUCK).slice(0, bad).map((name, i) => ({ name, stuck: true, why: why[i] })), ...shuffle(S, JOBS).slice(0, 5 - bad).map(name => ({ name }))]);
     }
-    if (pc.need.disk) {      // eight files, two to six of them junk
+    if (pc.need.disk) {      // one of three causes, and only that one is wrong
+      pc.disk = draw(S, 'disk', DISKS); pc.win = ''; pc.sel = [];
+      const n = 1 + Math.floor(rnd(S) * 3), full = pc.disk === 'temp' ? Math.floor(rnd(S) * n) : -1;
+      pc.drives = ['C:', ...shuffle(S, DRIVES.slice(1)).slice(0, n - 1).sort()].map((name, i) => ({ name, full: i === full, used: i === full ? 95 + Math.floor(rnd(S) * 5) : 12 + Math.floor(rnd(S) * 58) }));
+      pc.temps = pc.disk === 'temp' ? shuffle(S, TEMPS).slice(0, 4 + Math.floor(rnd(S) * 4)) : [];
+      pc.trash = pc.disk === 'trash' ? shuffle(S, TRASHED).slice(0, 4 + Math.floor(rnd(S) * 5)) : [];
+    }
+    if (pc.disk === 'large') {   // eight files, two to six of them junk
       const bad = 2 + Math.floor(rnd(S) * 5);
       pc.files = shuffle(S, [...shuffle(S, JUNK).slice(0, bad).map(name => ({ name, junk: true })), ...shuffle(S, KEEP).slice(0, 8 - bad).map(name => ({ name }))]);
     }
@@ -172,18 +190,20 @@ export function tick(S, dt) {
         strike(S, `${t.user.name} reported you for staying on their computer after ticket ${t.id} was fixed.`); if (S.end) return;
       }
     }
-    if (pc && pc.phase === 'run' && !S.down) { pc.p += dt / (pc.tool === 'virus' ? 5 : pc.tool === 'cache' ? CFG.clearing[pc.span] : 4); if (pc.p >= 1) { pc.p = 1; toolDone(S, t); } }
+    if (pc && pc.phase === 'run' && !S.down) { pc.p += dt / (pc.tool === 'virus' ? 5 : pc.tool === 'cache' ? CFG.clearing[pc.span] : pc.tool === 'search' || pc.tool === 'print' || pc.tool === 'empty' ? CFG.printing : 4); if (pc.p >= 1) { pc.p = 1; toolDone(S, t); } }
   }
   if (day.blink && !S.blinked && S.clock >= day.blink) {
     S.blinked = true; S.dirty = true; sound(S, 'strike'); const hit = S.bench.filter(b => b.phase === 'run'); hit.forEach(b => { b.p = 0; });
     note(S, hit.length ? 'The power blinked. Imaging in progress started over.' : 'The power blinked. Nothing was imaging. Well planned.');
   }
-  for (const b of S.bench) if (b.phase === 'run') {
+  for (const b of S.bench) {
+    if (b.t > 0 && (b.t -= dt) <= 0) { b.err = ''; if (b.phase === 'flash') b.phase = 'placed'; S.dirty = true; }
+    if (b.phase !== 'run') continue;
     b.p += dt / CFG.steps[b.step];
     if (b.p >= 1) {
       S.dirty = true; sound(S, 'ready');
       if (b.step === 0) { b.found = DRIVE_STORY[S.day] && !S.told ? DRIVE_STORY[S.day] : draw(S, 'drive', DRIVE); S.told = true; }
-      b.step++; b.p = 0; b.phase = b.step === STEPS.length ? 'done' : 'idle';
+      b.step++; b.p = 0; b.phase = b.step === SCREENS.length ? 'done' : 'idle';
     }
   }
   for (const v of [...S.visitors]) {
@@ -209,6 +229,11 @@ function toolDone(S, t) {
   } else if (pc.tool === 'cache') {
     pc.phase = 'cleared'; if (pc.wipe.cookies) pc.cleared = pc.span;
     if (pc.wipe.passwords && !pc.angry) { pc.angry = true; strike(S, `Deleted every password ${t.user.name} had saved. They remember none of them.`); }
+  } else if (pc.tool === 'empty') {
+    pc.trash = []; pc.phase = 'idle';
+    if (pc.disk !== 'large' && !pc.temps.length) { delete pc.need.disk; checkFixed(S, t); } else { pc.win = 'trash'; note(S, 'The trash is empty, and the disk is still full.'); }
+  } else if (pc.tool === 'search') { pc.phase = 'idle'; pc.sub = 'found'; sound(S, 'click');
+  } else if (pc.tool === 'print') { delete pc.need.printer; pc.phase = 'idle'; checkFixed(S, t);
   } else if (pc.tool === 'printer') {
     if (pc.jobs.some(j => j.stuck)) return nothing(pc, 'The printer restarted and jammed again. Something in the queue is still stuck.');
     delete pc.need.printer; pc.phase = 'idle'; checkFixed(S, t);
@@ -247,8 +272,8 @@ export const act = {
     pc.tool = name; pc.p = 0;
     if (name === 'virus') pc.phase = 'run'; else if (name === 'browser') pc.phase = 'offer';
     else if (name === 'cache') pc.need.cache ? pc.phase = 'browse' : nothing(pc, 'The browser data is fine.');
-    else if (name === 'printer') pc.need.printer ? pc.phase = 'queue' : nothing(pc, 'The print queue is empty.');
-    else pc.need.disk ? pc.phase = 'files' : nothing(pc, 'This disk has plenty of room.');
+    else if (name === 'printer') pc.need.printer && pc.print !== 'wrong' && pc.print !== 'offline' ? pc.phase = 'queue' : nothing(pc, 'The print queue is empty.');
+    else if (pc.need.disk) { pc.phase = 'idle'; pc.win = 'check'; } else nothing(pc, 'This disk has plenty of room.');
   },
   bonus(S) { const pc = cur(S).pc; pc.bonus = !pc.bonus; },
   update(S) { cur(S).pc.phase = 'run'; },
@@ -265,6 +290,40 @@ export const act = {
   job(S, i) {
     const pc = cur(S).pc, j = pc.jobs[+i]; if (!j) return; sound(S, 'click');
     if (j.stuck) pc.jobs = pc.jobs.filter(x => x !== j); else note(S, 'That one was fine. Its owner has already printed it again.');
+  },
+  // The Print window (wrong printer) and the printer settings (offline printer). A wrong pick only costs time.
+  prn(S, arg) {
+    const t = cur(S), pc = t.pc; if (!pc.need.printer || pc.phase !== 'idle') return;
+    const [act, n] = String(arg).split('-'), o = pc.opts?.[+n], run = tool => { pc.tool = tool; pc.p = 0; pc.phase = 'run'; }; sound(S, 'click');
+    if (pc.print === 'wrong') {
+      if (act === 'open') pc.sub = 'print'; else if (act === 'back') { pc.sub = 'doc'; pc.msg = ''; pc.drop = false; }
+      else if (act === 'drop') pc.drop = !pc.drop; else if (act === 'pick' && o) { pc.pick = o[0]; pc.drop = false; pc.msg = ''; }
+      else if (act === 'go') { pc.drop = false; if (pc.pick === PRINTER) run('print'); else { pc.msg = pc.opts.find(x => x[0] === pc.pick)[1]; sound(S, 'warn'); } }
+    } else if (pc.print === 'offline') {
+      pc.msg = '';
+      if (act === 'trouble') pc.msg = draw(S, 'trouble', TROUBLE);
+      else if (act === 'remove') { if (pc.added) pc.added = false; else pc.msg = 'There is nothing left to remove.'; }
+      else if (act === 'add') run('search'); else if (act === 'back') pc.sub = 'list';
+      else if (act === 'found' && o) {
+        if (o[1]) { pc.msg = o[1]; sound(S, 'warn'); }
+        else if (pc.added) { pc.msg = 'Device already added. Please remove and try again.'; sound(S, 'warn'); }
+        else { pc.added = true; delete pc.need.printer; checkFixed(S, t); }
+      }
+    }
+  },
+  // Icons on a full computer: check drive, the drives and their temp folder, and the trash.
+  dsk(S, arg) {
+    const pc = cur(S).pc; if (!pc.need.disk || pc.phase !== 'idle') return;
+    const [act, n] = String(arg).split('-'); sound(S, 'click');
+    if (act === 'check' || act === 'folder' || act === 'trash' || act === 'shut') { pc.win = act === 'shut' ? '' : act; pc.sel = []; }
+    else if (act === 'drive' && pc.drives[+n]) { if (!pc.drives[+n].full) return note(S, `Drive ${pc.drives[+n].name} has plenty of room.`); pc.win = 'temp'; pc.sel = []; }
+    else if (pc.win === 'temp' && act === 'sel' && pc.temps[+n]) { const f = pc.temps[+n]; pc.sel = pc.sel.includes(f) ? pc.sel.filter(x => x !== f) : [...pc.sel, f]; }
+    else if (pc.win === 'temp' && act === 'all') pc.sel = pc.sel.length === pc.temps.length ? [] : [...pc.temps];
+    else if (pc.win === 'temp' && act === 'delete') {
+      if (!pc.sel.length) return note(S, 'Nothing is selected.');
+      pc.trash.push(...pc.sel); pc.temps = pc.temps.filter(f => !pc.sel.includes(f)); pc.sel = [];
+    }
+    else if (pc.win === 'trash' && act === 'empty' && pc.trash.length) { pc.tool = 'empty'; pc.p = 0; pc.phase = 'run'; }
   },
   file(S, i) {
     const t = cur(S), pc = t.pc, f = pc.files[+i]; if (!f) return; sound(S, 'click');
@@ -303,24 +362,25 @@ export const act = {
     if (item === 'computer' && S.stock === 0 && S.held !== 'computer') return note(S, 'No finished computers on the shelf. Image one first.');
     putBack(S); S.held = S.held === item ? null : item; sound(S, 'click');
   },
-  // Imaging: pile, then station, USB, three steps in order, finish.
+  // Imaging: pile, station, F12, then one screen per step (SCREENS in data.js), finish.
   pile(S) { if (S.heldPc) { putBack(S); S.held = null; } else if (S.pile.length) { S.heldPc = S.pile.pop(); S.held = 'oldpc'; } sound(S, 'click'); },
   place(S, i) {
     if (!S.heldPc) return note(S, S.pile.length ? 'Take a computer from the pile first.' : 'The pile is empty.');
     if (S.bench[i].phase !== 'empty') return;
     S.bench[i] = { phase: 'placed', pc: S.heldPc, step: 0, p: 0, err: '' }; S.heldPc = null; S.held = null; sound(S, 'click');
   },
-  usb(S, i) { const b = S.bench[i]; if (b.phase === 'placed') { b.phase = 'idle'; sound(S, 'pop'); } },
+  f12(S, i) { const b = S.bench[i]; if (b.phase === 'placed') { b.phase = 'idle'; sound(S, 'pop'); } },
   aside(S, i) {
     const b = S.bench[i]; if (b.phase !== 'placed') return; S.bench[i] = { phase: 'empty' };
     if (b.pc.hold) { note(S, `${b.pc.tag} set aside for Legal.`, 'good'); credit(S, true); }
     else { S.pile.unshift(b.pc); note(S, 'Legal does not want that one. It went back on the pile.'); }
   },
   step(S, arg) {
-    const [i, n] = String(arg).split('-').map(Number), b = S.bench[i]; if (b.phase !== 'idle') return;
-    if (n !== b.step) { b.step = 0; b.err = 'Wrong order. Start again.'; sound(S, 'pop'); return; }
-    if (n === 1 && b.pc.hold) { S.bench[i] = { phase: 'empty' }; return strike(S, `Wiped ${b.pc.tag}, which was on legal hold.`); }
-    b.err = ''; b.phase = 'run'; b.p = 0; sound(S, 'click');
+    const [i, id] = String(arg).split('-'), b = S.bench[i]; if (b.phase !== 'idle' || !SCREENS[b.step].some(o => o[0] === id)) return;
+    if (id === 'usb') { b.phase = 'flash'; b.err = NO_DEVICE; b.t = 2; sound(S, 'warn'); return; }
+    if (BOOT_ERRORS[id]) { b.err = draw(S, id, BOOT_ERRORS[id]); b.t = 6; sound(S, 'warn'); return; }
+    if (id === 'os' && b.pc.hold) { S.bench[i] = { phase: 'empty' }; return strike(S, `Wiped ${b.pc.tag}, which was on legal hold.`); }
+    b.err = ''; b.t = 0; b.phase = 'run'; b.p = 0; sound(S, 'click');
   },
   finishPc(S, i) { const b = S.bench[i]; if (b.phase !== 'done') return; S.bench[i] = { phase: 'empty' }; S.stock++; credit(S, true); },
   give(S) {
@@ -339,7 +399,7 @@ export const act = {
   pause(S) { S.paused = !S.paused; },
 };
 const DESK_ACTS = ['app', 'shut', 'open', 'dir', 'remote', 'chat', 'close', 'reset', 'deny'];
-const REMOTE_ACTS = ['tool', 'bonus', 'update', 'cancel', 'job', 'file', 'quarantine', 'pop', 'bait', 'blocker', 'span', 'wipe', 'clear', 'reload'];
+const REMOTE_ACTS = ['tool', 'bonus', 'update', 'cancel', 'job', 'prn', 'dsk', 'file', 'quarantine', 'pop', 'bait', 'blocker', 'span', 'wipe', 'clear', 'reload'];
 export function dispatch(S, name, arg) {
   if (S.paused && name !== 'pause') return;
   if (name === 'begin' ? S.phase !== 'title' : name === 'start' ? S.phase !== 'memo' : S.phase !== 'day') return;
