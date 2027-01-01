@@ -14,6 +14,11 @@ export const CFG = {
   comeBack: .5,                // chance that someone returns after a partial clear
   slowMouse: .7,               // mouse speed on a slow computer
   music: .5,                   // theme song volume on the start screen, 0 to 1
+  firedMusic: .5,              // volume of the music when you are fired
+  badge: .3,                   // volume of the badge reader at the storage door
+  chair: .6,                   // volume of the chair when you stand up from the desk
+  sit: .4,                     // volume of sitting back down at the desk
+  walk: .8,                    // volume of walking from storage to the office floor
   firstBy: 30,                 // the first ticket arrives within this many minutes of 8:00
   lull: 2,                     // real seconds with nothing to do before more work appears
   favor: 3,                    // extra tickets needed to cancel a write-up

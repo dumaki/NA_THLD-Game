@@ -235,7 +235,7 @@ export const benchWaiting = S => S.bench.some(b => b.phase === 'idle' && b.step 
 export const act = {
   begin(S) { S.phase = 'memo'; },
   start(S) { S.phase = 'day'; },
-  view(S, v) { if (S.view !== v) { S.view = v; sound(S, 'turn'); } },
+  view(S, v) { if (S.view !== v) { sound(S, v === 'storage' ? 'badge' : v === 'desk' ? 'sit' : S.view === 'desk' ? 'chair' : 'walk'); S.view = v; } },
   app(S, a) { if (a === 'chat') { const u = S.chat.filter(m => !m.read).at(-1) ?? S.chat.at(-1); return act.chat(S, u?.who ?? S.chatWith); } S.app = a; },
   chat(S, who) { S.app = 'chat'; S.chatWith = who || null; for (const m of S.chat) if (m.who === who) m.read = true; if (S.toast?.who === who) S.toast = null; },
   shut(S) { S.app = null; },

@@ -150,8 +150,9 @@ function turn(view) { S.paused || dispatch(S, 'view', view); }
 
 /* ---------- sound: tiny synth beeps until there are real effects ---------- */
 const TONES = { ticket: [[880, .08], [1175, .12]], good: [[523, .09], [659, .09], [784, .16]], strike: [[196, .18], [147, .3]], chat: [[1320, .05], [0, .03], [1760, .07]], warn: [[740, .07], [0, .06], [740, .07]], ready: [[988, .08], [784, .12]], click: [[620, .03]], pop: [[300, .05], [420, .05]], turn: [[180, .05]], steps: [[110, .06], [0, .18], [100, .06], [0, .18], [110, .06]], ahem: [[170, .12], [0, .05], [140, .2]] };
+const CLIPS = { badge: { url: 'audio/badge.mp3' }, chair: { url: 'audio/chair.mp3' }, sit: { url: 'audio/sit.mp3' }, walk: { url: 'audio/walk.mp3' } };
 function play(n) {
-  if (muted || !audio) return; let at = audio.currentTime;
+  if (CLIPS[n]) n = clip(n); if (muted || !audio || !n) return; let at = audio.currentTime;
   for (const [f, d] of TONES[n]) { if (f) { const o = audio.createOscillator(), g = audio.createGain(); o.type = f < 250 ? 'triangle' : 'square'; o.frequency.value = f; g.gain.setValueAtTime(f < 250 ? .2 : .045, at); g.gain.exponentialRampToValueAtTime(.001, at + d); o.connect(g).connect(audio.destination); o.start(at); o.stop(at + d); } at += d; }
 }
 
@@ -169,7 +170,28 @@ function theme(dt = 0) {
   }
 }
 for (const t of ['click', 'keydown']) addEventListener(t, () => { song.ask = true; theme(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) { song.el.pause(); song.ask = true; } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { song.el.pause(); song.ask = true; } if (S) firedSong(); });
+
+// Sherman's theme when you are fired: a 3.875 second loop. It repeats from the middle of the file, so there is no gap at the seam.
+const sad = { url: 'audio/fired.mp3', buf: null, src: null, gain: null, el: null };
+const loadSound = x => fetch(x.url).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => new OfflineAudioContext(2, 1, 48000).decodeAudioData(b)).then(b => { x.buf = b; }).catch(() => { x.el = new Audio(x.url); });
+loadSound(sad).then(() => { if (sad.el) sad.el.loop = true; }); Object.values(CLIPS).forEach(loadSound);
+// Ben's recordings, by name; the volume is the CFG value of the same name. Returns a stand-in if the file has not loaded.
+function clip(n) {
+  const c = CLIPS[n]; if (muted || !audio) return; c.played = (c.played || 0) + 1;
+  if (c.el) { c.el.volume = CFG[n]; c.el.currentTime = 0; c.el.play().catch(() => {}); }
+  else if (c.buf) { const g = audio.createGain(), o = Object.assign(audio.createBufferSource(), { buffer: c.buf }); g.gain.value = CFG[n]; o.connect(g).connect(audio.destination); o.start(); }
+  else return 'turn';
+}
+function firedSong() {
+  const on = S.phase === 'end' && S.end.result === 'fired' && !muted && !document.hidden;
+  if (sad.el) { sad.el.volume = CFG.firedMusic; if (on && sad.el.paused) sad.el.play().catch(() => {}); else if (!on && !sad.el.paused) { sad.el.pause(); sad.el.currentTime = 0; } return; }
+  if (on && !sad.src && sad.buf && audio) {
+    audio.resume(); sad.gain = audio.createGain(); sad.gain.gain.value = CFG.firedMusic;
+    sad.src = Object.assign(audio.createBufferSource(), { buffer: sad.buf, loop: true, loopStart: 4, loopEnd: 7.875 });
+    sad.src.connect(sad.gain).connect(audio.destination); sad.src.start();
+  } else if (!on && sad.src) { const t = audio.currentTime; sad.gain.gain.setValueAtTime(CFG.firedMusic, t); sad.gain.gain.linearRampToValueAtTime(0, t + .5); sad.src.stop(t + .5); sad.src = null; }
+}
 
 // Save as soon as a day ends, so closing the tab on the review screen loses nothing.
 function watchEnd() {
@@ -235,12 +257,12 @@ function frame(now) {
   const pc = S.session && ticket(S, S.session).pc, bar = $('bar');
   if (bar && pc) { bar.style.width = pc.p * 100 + '%'; $('file').textContent = pc.tool === 'virus' ? FILES[Math.floor(pc.p * 24) % FILES.length] : `${Math.round(pc.p * 100)}% of something`; }
   S.bench.forEach((b, i) => { const x = $('bar' + i); if (x && b.phase === 'run') x.style.width = b.p * 100 + '%'; });
-  slowMouse(dt); theme(dt);
+  slowMouse(dt); theme(dt); firedSong();
   for (const n of S.sounds.splice(0)) play(n);
   requestAnimationFrame(frame);
 }
 // Load art that first appears mid-game, so nothing pops in late.
 function preload() { for (const n of [...['brett', 'toshi', 'kenny', 'darius', 'bridget', 'brooke', 'sherman'].map(f => 'face-' + f), ...new Set(USERS.map(u => 'user-' + u.art)), 'item-oldpc', 'pile-computers']) (preload.kept ??= []).push(Object.assign(new Image(), { src: `art/${n}.png` })); }
-function boot(d) { S = d?.S?.v === 9 ? d.S : fresh(); if (d?.S && S.phase === 'day') S.paused = true; S.dirty = true; fit(); render(); preload(); window.__game = { lag, song, get S() { return S; }, go: (d, seed) => { S = newGame(seed, d); }, tick: s => { for (let i = 0; i < s * 10; i++) tick(S, .1); } }; requestAnimationFrame(frame); }
+function boot(d) { S = d?.S?.v === 9 ? d.S : fresh(); if (d?.S && S.phase === 'day') S.paused = true; S.dirty = true; fit(); render(); preload(); window.__game = { lag, song, sad, clips: CLIPS, get audio() { return audio; }, get S() { return S; }, go: (d, seed) => { S = newGame(seed, d); }, tick: s => { for (let i = 0; i < s * 10; i++) tick(S, .1); } }; requestAnimationFrame(frame); }
 const hot = window.claude?.hot; hot?.snapshot?.(() => ({ S: { ...S, sounds: [] } }));
 hot?.ready ? hot.ready(boot) : boot(hot?.data);
