@@ -23,15 +23,17 @@ function monitor() {
   if (S.phase === 'title') return `<div class="boot"><h1>The Help(less) Desk</h1><p>start "Day ${S.day + 1}.exe"<i></i></p>${btn('begin', '', S.day ? `Continue day ${S.day + 1}` : 'Clock in', 'big')}<div class="skip"><span>Testing shortcut, jump to day</span>${DAYS.map((_, i) => btn('jump', i, i + 1)).join('')}</div></div>`;
   if (S.phase === 'memo') return letter(MEMOS[S.day], btn('start', '', 'Start the day', 'big'));
   if (S.phase === 'end') return ending();
-  const chats = S.chat.filter(m => !m.read).length, idle = S.tickets.filter(t => t.status === 'open' && t.fixed && S.session + S.app !== t.id + 'remote');
-  const unread = open(S).filter(t => untaken(S, t)).length, letters = inbox(S).filter(m => !m.read).length;
+  const on = !S.offline, chats = on && S.chat.filter(m => !m.read).length, idle = S.tickets.filter(t => on && t.status === 'open' && t.fixed && S.session + S.app !== t.id + 'remote');
+  const unread = on && open(S).filter(t => untaken(S, t)).length, letters = on && inbox(S).filter(m => !m.read).length;
   return `<nav class="icons">${APPS.map(([id, n]) => btn('app', id, `<img src="art/icon-${id}.png" alt=""><span><u>${n[0]}</u>${n.slice(1)}</span>${id === 'tickets' && unread ? `<em class="${open(S).some(t => untaken(S, t) && !t.late && t.warned) ? 'hot' : ''}">${unread}</em>` : id === 'chat' && chats ? `<em>${chats}</em>` : id === 'email' && letters ? `<em>${letters}</em>` : id === 'remote' && idle.length ? `<em class="${idle.some(t => t.nagged) ? 'hot' : ''}">!</em>` : ''}`, S.app === id ? 'on' : '')).join('')}</nav>
-  ${S.app ? ({ tickets, remote, email, chat })[S.app]() : ''}${toast()}${handsFull(S) ? '<div class="hands"><img src="art/item-' + S.held + '.png" alt=""><p>Your hands are full. Hand this over, or put it back in storage, to use your computer.</p></div>' : ''}
+  ${S.app ? S.offline ? noInternet() : ({ tickets, remote, email, chat })[S.app]() : ''}${toast()}${handsFull(S) ? '<div class="hands"><img src="art/item-' + S.held + '.png" alt=""><p>Your hands are full. Hand this over, or put it back in storage, to use your computer.</p></div>' : ''}
   <footer><span>${DAYS[S.day].pile ? 'Tasks' : 'Tickets'} <b>${S.done} / ${DAYS[S.day].quota}</b></span>${DAYS[S.day].pile ? `<span>Computers <b>${S.imaged} / ${DAYS[S.day].image}</b></span>` : ''}<span>Write-ups <b class="${S.strikes ? 'bad' : ''}">${S.strikes} / ${CFG.strikes}</b></span>${met(S) || S.extra ? `<span>Favor <b>${S.extra % CFG.favor} / ${CFG.favor}</b>${S.extra >= CFG.favor ? ` (${Math.floor(S.extra / CFG.favor)} saved)` : ''}</span>` : ''}<time id="clock" class="${S.hurry && !met(S) ? 'hurry' : ''}">${fmt(S.clock)}</time></footer>`;
 }
 const letter = (m, foot) => `<section class="win letter"><header><b>${m.subject}</b></header><div class="body"><img src="art/face-${m.face}.png" alt=""><div><p class="from">From ${m.from}</p>${m.body.map(p => `<p>${p}</p>`).join('')}${m.fresh ? `<p class="fresh">${m.fresh}</p>` : ''}${foot}</div></div></section>`;
 const locked = (t, a, b) => win(t, `<div class="empty"><h2>${a}</h2><p>${b}</p></div>`);
 
+const OFFLINE = { tickets: 'The queue is still filling up somewhere. You just cannot see it.', remote: 'You cannot reach their computer. They cannot reach you either. Enjoy that part.', email: 'Your emails are out there, and they are getting angrier.', chat: 'Nobody can message you right now, not even Brett.' };
+const noInternet = () => win({ tickets: 'Ticket queue', remote: 'Remote access', email: 'Email', chat: 'Chat' }[S.app], `<div class="empty nonet"><i aria-hidden="true"></i><h2>No internet</h2><p>${OFFLINE[S.app]}</p></div>`);
 const TEAM = { brett: 'Brett', toshi: 'Toshi', kenny: 'Kenny', darius: 'Darius', bridget: 'Bridget', sherman: 'Sherman' };
 const toast = () => S.toast ? btn(S.toast.mail ? 'mail' : 'chat', S.toast.mail || S.toast.who, `<img src="art/face-${S.toast.who}.png" alt=""><span><b>${TEAM[S.toast.who]}${S.toast.mail ? ' sent an email' : ''}</b><i>${esc(S.toast.text)}</i></span>`, 'toast') : '';
 // Read only: earlier days come from the script, today's messages from S.chat.
@@ -83,14 +85,14 @@ function tickets() {
     t.kind === 'route' ? '<p class="from">There is nothing to fix on their computer. Another team has to do this.</p>' :
     t.kind === 'lock' ? `<p class="from">${t.approved || t.refused ? 'Bridget answered. Her email says yes or no.' : t.asked ? 'Bridget has your email. Waiting for her answer.' : 'Coworkers need Bridget to approve an unlock.'}</p><p class="acts">${t.asked ? '' : btn('ask', t.id, 'Send email', 'go')}${btn('reset', t.id, 'Reset password')}${t.approved || t.refused ? btn('deny', t.id, 'Deny request') : ''}</p>` :
     t.item ? `<dl><dt>Needs</dt><dd>${ITEMS[t.item]}${t.cable ? ' and power cable' : ''}</dd><dt>Pickup</dt><dd>${fmt(t.pickup)} today</dd>${t.approval ? `<dt>Approved by</dt><dd>${t.approval}</dd>` : ''}</dl><p class="from">${t.visit === 'here' ? 'They are at your desk now.' : t.approval ? 'If this is approved, have it ready when they arrive.' : 'Get it from storage and hand it over when they arrive.'}</p>${t.approval ? `<p class="acts">${btn('deny', t.id, 'Deny request')}</p>` : ''}` :
-    t.claim ? claim(t) + `<p class="acts">${btn('dir', '', 'Open directory')}${btn('reset', t.id, 'Reset password', 'go', S.down)}${btn('deny', t.id, 'Deny request')}</p>${S.down ? '<p class="from">No internet. Resets are offline until 11:45.</p>' : ''}` :
+    t.claim ? claim(t) + `<p class="acts">${btn('dir', '', 'Open directory')}${btn('reset', t.id, 'Reset password', 'go')}${btn('deny', t.id, 'Deny request')}</p>` :
     `<p class="acts">${btn('remote', t.id, 'Remote in', 'go')}${btn('close', t.id, 'Close ticket')}</p>`);
   if (t && !S.dir && t.status === 'open' && !t.fixed && DAYS[S.day].groups) d += `<p class="acts teams"><span>Not ours? Send to:</span>${Object.entries(TEAMS).map(([k, n]) => btn('route', `${t.id}-${k}`, n)).join('')}</p>`;
   return win('Ticket queue', `<div class="queue">${rows || ''}</div><article>${d}</article>`, 'split');
 }
 
 const claim = t => `<dl><dt>Name</dt><dd>${t.claim.name}</dd><dt>Dept</dt><dd>${t.claim.dept}</dd><dt>Badge</dt><dd>${t.claim.badge}</dd>${t.claim.manager ? `<dt>Manager</dt><dd>${t.claim.manager}</dd>` : ''}</dl>`;
-const directory = t => S.down ? `<div class="empty"><h2>No internet</h2><p>The staff directory cannot be reached. Try these steps:</p><ul><li>Check the network cable</li><li>Restart the router</li><li>Wait until 11:45, like Sherman said</li></ul><p class="acts">${btn('dir', '', 'Back')}</p></div>` : `<p class="cmp">Request: <b>${t.claim.name}</b>, ${t.claim.dept}, badge <b>${t.claim.badge}</b>${t.claim.manager ? `, manager ${t.claim.manager}` : ''}</p>
+const directory = t => `<p class="cmp">Request: <b>${t.claim.name}</b>, ${t.claim.dept}, badge <b>${t.claim.badge}</b>${t.claim.manager ? `, manager ${t.claim.manager}` : ''}</p>
   <table class="${t.claim.manager ? 'four' : ''}"><thead><tr><th>In the office today<th>Department<th>Badge${t.claim.manager ? '<th>Manager' : ''}</thead>${[...S.staff].sort((a, b) => a.name.localeCompare(b.name)).map(u => `<tr><td>${u.name}<td>${u.dept}<td>${u.badge}${t.claim.manager ? `<td>${MANAGERS[u.dept]}` : ''}`).join('')}</table>
   <p class="acts">${btn('reset', t.id, 'Reset password', 'go')}${btn('deny', t.id, 'Deny request')}${btn('dir', '', 'Back')}</p>`;
 const TOOLS = { virus: 'Run virus scan', browser: 'Update browser', cache: 'Clear cookies', printer: 'Print queue', sound: 'Restart PC' };
@@ -118,7 +120,7 @@ function fixWindow(pc) {
   return w('Updates', u.at === 'start' ? `<p>Last checked: never.</p><div class="acts">${btn('ico', 'look', 'Search for updates', 'go')}</div>` : u.at === 'found' ? `<p>${u.n} updates found. The oldest one says hello.</p><div class="acts">${btn('ico', 'install', 'Install updates', 'go')}</div>` : `<p>Installed ${u.n} updates. They start working after a reboot.</p><div class="acts">${btn('ico', 'reboot', 'Reboot', 'go')}</div>`);
 }
 function remote() {
-  if (S.down) return win('Remote access', '<div class="empty"><h2>No connection</h2><p>The network is down until 11:45. Sherman is aware. Sherman is the reason.</p></div>');
+  if (S.down) return win('Remote access', '<div class="empty"><h2>Updating remote access</h2><p>Back at 11:45. Do not touch anything. You are welcome. Sherman</p><p>Passwords and hardware still work.</p></div>');
   const t = S.session && ticket(S, S.session);
   if (!t || t.status !== 'open') return win('Remote access', '<div class="empty"><h2>Not connected</h2><p>Open a ticket and choose Remote in.</p></div>');
   const pc = t.pc, run = pc.phase === 'run';
@@ -154,8 +156,8 @@ function remote() {
 }
 function ending() {
   const e = S.end, ok = e.result === 'pass', q = DAYS[S.day].quota, last = S.day === DAYS.length - 1, friday = S.day % 5 === 4, monday = S.day - S.day % 5, r = REVIEWS[S.day];
-  const m = ok ? { from: 'Bridget, Help Desk Manager', face: 'bridget', subject: r.subject, body: [r.body, S.strikes ? 'We should talk about the write-ups. Not now. I will ambush you.' : S.log.length ? 'Your write-ups went missing. You are welcome.' : 'No write-ups. I have nothing to put in that box, so I drew a cat.'] }
-    : { from: 'Brooke, Human Resources', face: 'brooke', subject: 'Your exit interview', body: [e.why, 'We are letting you go, and we thank you for your hours. The position reopens Monday. You are welcome to apply, as nobody will remember this.'] };
+  const m = ok ? { from: 'Bridget Fiddle, Director of IT', face: 'bridget', subject: r.subject, body: [r.body, S.strikes ? `We need to talk about those write-ups. Not now, I've got a meeting. I'll ambush you.` : S.log.length ? `Your write-ups went missing. Weird, right? You're welcome.` : 'No write-ups! I had nothing to put in that box, so I drew a cat.'] }
+    : { from: 'Brooke, Human Resources', face: 'brooke', subject: 'Your exit interview', body: [e.why, `Hi. Please, sit down. We're letting you go. You can keep the pen, the mug, and the plant that died on your desk. The job reopens Monday, and I hope you apply. Nobody will remember this, and I mean that kindly.`] };
   const sum = k => S.week.reduce((n, d) => n + d[k], 0);
   return letter(m, `<dl><dt>${DAYS[S.day].pile ? 'Tasks done' : 'Tickets closed'}</dt><dd>${S.done} of ${q}${DAYS[S.day].pile ? `, with ${S.imaged} computers` : ''}</dd><dt>Write-ups</dt><dd>${S.strikes} of ${CFG.strikes} on your record</dd>${ok && friday && S.week.length === 5 ? `<dt>Whole week</dt><dd>${sum('done')} ${DAYS[S.day].pile ? 'tasks' : 'tickets'}, ${sum('strikes')} write-ups</dd>` : `<dt>Clocked out</dt><dd>${fmt(e.clock)}</dd>`}</dl>${S.log.length ? `<ul>${S.log.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}${ok && unforwarded(S).length ? `<p class="from">Emails you never forwarded: <b>${unforwarded(S).length}</b>. They come back tomorrow as urgent tickets.</p>` : ''}${ok && last ? `<p class="from">Week ${DAYS.length / 5 + 1} is still being built.</p>` : ''}${ok && !last ? btn('next', S.day + 1, friday ? `Start week ${(S.day + 1) / 5 + 1}` : `Go to day ${S.day + 2}`, 'big') : btn('next', monday, ok ? 'Play the week again' : 'Restart the week', 'big')}`);
 }
@@ -165,6 +167,7 @@ function render() {
   S.dirty = false;
   const f = document.activeElement?.dataset ?? {}, key = f.act && [f.act, f.arg];
   const sc = document.querySelector('#screen .queue')?.scrollTop;
+  $('stage').classList.toggle('blink', S.flicker > 0);
   $('screen').innerHTML = monitor();
   const sc2 = document.querySelector('#screen .queue'); if (sc2 && sc && S.phase === 'day') sc2.scrollTop = sc;
   const ms = document.querySelector('.msgs'); if (ms) ms.scrollTop = ms.scrollHeight;
@@ -354,6 +357,6 @@ function frame(now) {
 }
 // Load art that first appears mid-game, so nothing pops in late.
 function preload() { for (const n of [...['brett', 'toshi', 'kenny', 'darius', 'bridget', 'brooke', 'sherman'].map(f => 'face-' + f), ...new Set(USERS.map(u => 'user-' + u.art)), 'item-oldpc', 'pile-computers', 'pc-drive', 'pc-folder', 'pc-trash', 'pc-update', 'pc-tasks', 'pc-browser']) (preload.kept ??= []).push(Object.assign(new Image(), { src: `art/${n}.png` })); }
-function boot(d) { S = d?.S?.v === 13 ? d.S : fresh(); if (d?.S && S.phase === 'day') S.paused = true; S.dirty = true; fit(); render(); preload(); window.__game = { lag, song, sad, clips: CLIPS, get audio() { return audio; }, get S() { return S; }, go: (d, seed) => { S = newGame(seed, d); }, tick: s => { for (let i = 0; i < s * 10; i++) tick(S, .1); } }; requestAnimationFrame(frame); }
+function boot(d) { S = d?.S?.v === 15 ? d.S : fresh(); if (d?.S && S.phase === 'day') S.paused = true; S.dirty = true; fit(); render(); preload(); window.__game = { lag, song, sad, clips: CLIPS, get audio() { return audio; }, get S() { return S; }, go: (d, seed) => { S = newGame(seed, d); }, tick: s => { for (let i = 0; i < s * 10; i++) tick(S, .1); } }; requestAnimationFrame(frame); }
 const hot = window.claude?.hot; hot?.snapshot?.(() => ({ S: { ...S, sounds: [] } }));
 hot?.ready ? hot.ready(boot) : boot(hot?.data);

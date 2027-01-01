@@ -59,6 +59,10 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 20px;margin-bottom:14px;f
 .desk3.small{gap:3px;top:8px}#screen .desk3.small button{font-size:16px;padding:2px 0;white-space:nowrap}.desk3.small img{width:58px;height:58px;margin-bottom:0}
 .win table.four{font-size:17px}.win article:has(table.four){padding-top:4px;padding-bottom:4px}.win table.four td,.win table.four th{padding-right:6px}
 .win article:has(.teams){padding-top:12px;padding-bottom:8px}.win article:has(.teams) p:not(.teams){margin-bottom:8px}
+/* the power blink: your screen and the imaging stations go black a few times, never faster than three times a second */
+#stage.blink :is(#screen,.bench)::after{content:"";position:absolute;inset:0;z-index:20;background:#050505;animation:power 2s linear both}
+@keyframes power{0%,30%{opacity:1}31%,42%{opacity:.25}43%,62%{opacity:1}63%,74%{opacity:.15}75%,84%{opacity:1}100%{opacity:0}}
+@media(prefers-reduced-motion:reduce){@keyframes power{0%,60%{opacity:1}100%{opacity:0}}}
 /* desk notes */
 .sticky{position:absolute;background:var(--note);border:2px solid var(--ink);padding:10px 12px;font-size:23px;line-height:1.25}#stick1{left:1692px;top:110px;width:212px;transform:rotate(2deg)}#stick2{left:22px;top:130px;width:200px;transform:rotate(-2deg)}
 /* storage and visitors */
@@ -104,3 +108,6 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 20px;margin-bottom:14px;f
 .dlg .span{display:flex;margin-top:10px}#screen .dlg .span button{flex:1;padding:6px 4px;margin:0;font-size:18px}#screen .dlg .span button+button{border-left:0}#screen .dlg .span button.on{background:var(--ink);color:#fff}
 /* slow computers */
 .lag,.lag *{cursor:none!important}.lag .rem.slow .body *{pointer-events:none}#cursor{position:fixed;left:0;top:0;z-index:99;pointer-events:none;line-height:0}#cursor[hidden]{display:none}
+/* The no internet screen: signal bars with a line through them. */
+.nonet{align-items:center;text-align:center}.nonet i{position:relative;width:120px;height:84px;margin-bottom:22px;opacity:.75;background:linear-gradient(currentColor,currentColor) 0 100%/21px 28%,linear-gradient(currentColor,currentColor) 33% 100%/21px 52%,linear-gradient(currentColor,currentColor) 67% 100%/21px 76%,linear-gradient(currentColor,currentColor) 100% 100%/21px 100%;background-repeat:no-repeat}
+.nonet i::after{content:'';position:absolute;left:-12px;right:-12px;top:50%;height:9px;margin-top:-4px;background:#c0392b;transform:rotate(-33deg)}

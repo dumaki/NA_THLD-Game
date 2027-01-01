@@ -10,7 +10,7 @@ const pick = (S, a) => a[Math.floor(rnd(S) * a.length)];
 const draw = (S, key, list) => { if (!S.bags[key]?.length) S.bags[key] = shuffle(S, list); return S.bags[key].pop(); };
 
 export function newGame(seed = Date.now() | 0, day = 0, week = [], record = {}) {
-  const S = { v: 13, mail: [], mailSel: null, draft: null, outbox: [], spare: !!record.spare, staff: [], seed, day, week, phase: 'title', clock: CFG.open, view: 'desk', app: null, sel: null, session: null, dir: false, down: false,
+  const S = { v: 15, offline: false, surge: false, gap: 0, flicker: 0, mail: [], mailSel: null, draft: null, outbox: [], spare: !!record.spare, staff: [], seed, day, week, phase: 'title', clock: CFG.open, view: 'desk', app: null, sel: null, session: null, dir: false, down: false,
     held: null, power: false, later: (record.later || []).filter(x => x.day > day), strikes: record.strikes || 0, done: 0, log: [], tickets: [], visitors: [], notes: [], nid: 1, sounds: [], said: 0, end: null, paused: false, dirty: true, bags: {}, okNext: false, quiet: 0, extra: record.extra || 0, lastCall: false, hurry: false, first: 0,
     pile: [], bench: [{ phase: 'empty' }, { phase: 'empty' }], heldPc: null, imaged: 0, stock: DAYS[day].pile ? 1 : null, blinked: false, told: false, chat: [], chatWith: null, toast: null };
   // Today's people: anyone due back about their cookies, then a random pick of the rest.
@@ -27,6 +27,8 @@ export function newGame(seed = Date.now() | 0, day = 0, week = [], record = {}) 
   if (day && day % 5 === 0) for (const i of shuffle(S, WEEKEND.map((_, i) => i)).slice(0, 1 + Math.floor(rnd(S) * 3)).sort()) { const t = addTicket(S, pick(S, ['remote', 'remote', 'combo']), CFG.open); Object.assign(t, { no: number(S), sent: WEEKEND[i], status: 'open' }); }
   for (const x of later.filter(x => x.name && !x.ticket)) goBack(S, x.name, CFG.open + 50 + Math.round(rnd(S) * (closing(S) - CFG.open - 130)));
   for (const i of shuffle(S, d.mix.map((k, i) => k === 'hw' ? -1 : i).filter(i => i > 1)).slice(0, d.urgent || 0)) S.tickets[i].urgent = true;
+  // What people send while there is no internet. It all lands when the network is back.
+  if (d.offline) for (let i = Math.floor(rnd(S) * 3) - 1 + d.offline[2]; i > 0; i--) addTicket(S, draw(S, 'offline', ['remote', 'remote', 'combo', 'password', ...(d.groups ? ['route'] : [])]), inOutage(S, d)).held = true;
   if (d.mail) planMail(S, d.mail, later);
   if (d.pile) {
     const holds = shuffle(S, Array.from({ length: d.pile }, (_, i) => i < (d.holds || 0)));
@@ -119,6 +121,7 @@ function lastCall(S) {
   t.last = true; t.text = `${draw(S, 'last', LAST_CALL).replace('five', d.close ? 'noon' : 'five')} ${t.text}`;
 }
 // Email. Everything for the day is planned in the morning and arrives at its time. An email that is really a ticket holds one with status 'mail'.
+const inOutage = (S, d) => Math.round(d.offline[0] + 2 + rnd(S) * (d.offline[1] - d.offline[0] - 4));
 function planMail(S, plan, later) {
   const d = DAYS[S.day], put = m => { S.mail.push({ id: S.nid++, here: false, read: false, done: '', ...m }); return S.mail.at(-1); };
   for (const x of later) {
@@ -129,7 +132,7 @@ function planMail(S, plan, later) {
     if (x.order) { const m = put({ ...x.order, here: false, read: false, at: CFG.open, subj: 'Second request: ' + x.order.subj.replace('Second request: ', '') }); if (x.order.done) readyMail(S, m, CFG.open); }
   }
   for (let i = 0; i < plan.tickets; i++) {
-    const at = S.day % 5 === 0 && i < 2 ? CFG.open : Math.round(CFG.open + 20 + 400 * (i + rnd(S)) / plan.tickets), t = addTicket(S, draw(S, 'mailkind', ['remote', 'remote', 'combo', 'password', ...(d.groups ? ['route'] : [])]), at);
+    const at = S.day % 5 === 0 && i < 2 ? CFG.open : d.offline && i === plan.tickets - 1 ? inOutage(S, d) : Math.round(CFG.open + 20 + 400 * (i + rnd(S)) / plan.tickets), t = addTicket(S, draw(S, 'mailkind', ['remote', 'remote', 'combo', 'password', ...(d.groups ? ['route'] : [])]), at);
     t.status = 'mail'; t.mailed = true;
     put({ kind: 'ticket', ticket: t.id, at, from: t.user.name, role: t.user.dept, subj: t.title, body: `${draw(S, 'hi', MAIL_HI)} ${t.text} ${draw(S, 'bye', MAIL_BYE)}` });
   }
@@ -141,7 +144,7 @@ function planMail(S, plan, later) {
   for (const m of STORY[S.day] || []) put({ kind: 'story', ...m });
 }
 export const listOf = n => { const a = Object.entries(n).filter(x => x[1]).map(([k, c]) => `${c} ${k}${c > 1 ? 's' : ''}`); return a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a.at(-1)}` : a[0] || 'nothing'; };
-const readyMail = (S, m, at) => S.mail.push({ id: S.nid++, here: false, read: false, done: '', kind: 'ready', order: m.id, at, from: 'Bridget', role: 'Help Desk Manager', subj: 'RE: Order for ' + m.from, body: draw(S, 'orderok', ORDER_OK), pick: '', drop: false });
+const readyMail = (S, m, at) => S.mail.push({ id: S.nid++, here: false, read: false, done: '', kind: 'ready', order: m.id, at, from: 'Bridget', role: 'Director of IT', subj: 'RE: Order for ' + m.from, body: draw(S, 'orderok', ORDER_OK), pick: '', drop: false });
 export const mail = (S, id) => S.mail.find(m => m.id === +id);
 export const inbox = S => S.mail.filter(m => m.here).sort((a, b) => b.at - a.at || b.id - a.id);
 // Fresh mail counts as something to do. Ignored mail does not, or the queue would dry up.
@@ -159,15 +162,15 @@ function carryOver(S) {
 export const untaken = (S, t) => DAYS[S.day].assign ? !t.owner : !t.read;
 // If there is nothing to do for a moment, the next ticket shows up early, or a new one is made.
 function keepBusy(S, dt) {
-  if (S.clock < S.first) return;
-  const d = DAYS[S.day], usable = t => untaken(S, t) && !!d.assign || (t.kind === 'hw' ? !t.valid : t.kind === 'lock' ? t.approved || t.refused || !t.asked : t.kind === 'route' || !S.down);
+  if (S.clock < S.first || S.offline || S.surge) return;
+  const d = DAYS[S.day], usable = t => untaken(S, t) && !!d.assign || (t.kind === 'hw' ? !t.valid : t.kind === 'lock' ? t.approved || t.refused || !t.asked : t.kind !== 'remote' || !S.down);
   if (!S.lastCall && S.clock >= closing(S) - 32) { S.lastCall = true; lastCall(S); }
   const busy = S.visitors.length || open(S).some(usable) || mailWork(S);
   S.quiet = busy ? 0 : S.quiet + dt;
-  // During an outage tickets still trickle in, and wait there for the network.
-  if (S.quiet < (S.down ? CFG.lull * 3.5 : d.lull ?? CFG.lull) || S.clock > closing(S) - 10) return;
+  // While remote access is down, work that does not need it comes first.
+  if (S.quiet < (S.down ? CFG.lull * 2 : d.lull ?? CFG.lull) || S.clock > closing(S) - 10) return;
   S.quiet = 0;
-  const next = S.tickets.find(t => t.status === 'pending' && (S.down || usable(t)));
+  const next = S.tickets.find(t => t.status === 'pending' && !t.held && usable(t));
   if (next) next.at = S.clock;
   else {   // only kinds of ticket the player has been taught
     const pass = taught(S, 'password') ? 'password' : 'remote', more = d.groups ? ['route'] : [];
@@ -191,8 +194,8 @@ export const handsFull = S => ['monitor', 'computer', 'keyboard', 'oldpc'].inclu
 const sound = (S, n) => S.sounds.push(n);
 export function note(S, text, kind = 'info', face = null) { S.notes.push({ id: S.nid++, text, kind, face, left: face ? 8 : kind === 'strike' ? 7 : 4.5 }); if (S.notes.length > 3) S.notes.shift(); S.dirty = true; }
 // A coworker sends a chat message. It shows as a notification on the monitor and waits in Chat.
-function say(S, who, text) {
-  const open = S.app === 'chat' && S.chatWith === who; S.chat.push({ who, text, at: Math.floor(S.clock), read: open });
+function say(S, who, text, at = S.clock) {
+  const open = S.app === 'chat' && S.chatWith === who; S.chat.push({ who, text, at: Math.floor(at), read: open });
   if (!open) S.toast = { who, text, left: 8 }; sound(S, 'chat'); S.dirty = true;
 }
 function strike(S, why) {
@@ -223,24 +226,37 @@ function credit(S, computer = false) {
 function fail(S, t, why) { t.status = 'failed'; strike(S, why); }
 const thing = t => ITEMS[t.item].toLowerCase();
 
+const waiting = (S, t) => t.status === 'pending' && S.clock >= t.at, late = (S, m) => !m.here && S.clock >= m.at, plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 export function tick(S, dt) {
   if (S.phase !== 'day' || S.paused) return;
   const day = DAYS[S.day], said = CHATTER[S.day];
-  S.clock += dt * (day.rate ?? CFG.rate);
+  const passed = dt * (day.rate ?? CFG.rate); S.clock += passed;
+  const offline = !!day.offline && S.clock >= day.offline[0] && S.clock < day.offline[1];
+  if (offline !== S.offline) {
+    S.offline = offline; S.dirty = true; sound(S, offline ? 'strike' : 'good');
+    if (offline) { S.toast = null; note(S, 'The internet is down. Nothing gets in, and nothing gets out. Storage still works.'); }
+    else { S.surge = true; note(S, `The internet is back. ${plural(S.tickets.filter(t => waiting(S, t)).length, 'ticket')} and ${plural(S.mail.filter(m => late(S, m)).length, 'email')} were stuck in line.`); }
+  }
+  // Nobody can see the queue, so every clock that is running waits too.
+  if (S.offline) { for (const t of S.tickets) if (t.status === 'open') { t.at += passed; if (t.fixedAt != null) t.fixedAt += passed; } for (const v of S.visitors) v.at += passed; }
+  // Afterwards everything that piled up comes in, a fraction of a second apart.
+  if (S.gap > 0) S.gap -= dt;
+  const room = () => { if (S.offline || S.gap > 0) return false; if (S.surge) S.gap = CFG.flood; return true; };
   for (const n of S.notes) n.left -= dt;
   if (S.notes.some(n => n.left <= 0)) { S.notes = S.notes.filter(n => n.left > 0); S.dirty = true; }
-  while (S.said < said.length && S.clock >= said[S.said].at) { const c = said[S.said++]; say(S, c.who, c.text); }
+  while (S.said < said.length && S.clock >= said[S.said].at && room()) { const c = said[S.said++]; say(S, c.who, c.text, c.at); }
   if (S.toast && (S.toast.left -= dt) <= 0) { S.toast = null; S.dirty = true; }
+  if (S.flicker > 0 && (S.flicker -= dt) <= 0) S.dirty = true;
   const down = !!day.outage && S.clock >= day.outage[0] && S.clock < day.outage[1];
   if (down !== S.down) { S.down = down; S.dirty = true; sound(S, down ? 'strike' : 'good'); }
-  for (const m of S.mail) if (!m.here && S.clock >= m.at) {
+  for (const m of S.mail) if (late(S, m) && room()) {
     m.here = true; sound(S, 'mail'); S.dirty = true;
     if (m.from === 'Bridget') { if (m.kind === 'unlock') { const t = ticket(S, m.ticket); t[m.no ? 'refused' : 'approved'] = true; } S.toast = { mail: m.id, who: 'bridget', text: m.subj, left: 8 }; }
   }
   keepBusy(S, dt);
   if (!S.hurry && S.clock >= closing(S) - 45 && !met(S)) { S.hurry = true; sound(S, 'warn'); S.dirty = true; }
   for (const t of S.tickets) {
-    if (t.status === 'pending' && S.clock >= t.at) { 
+    if (waiting(S, t) && room()) {
       t.no = number(S); t.status = 'open'; t.at = S.clock; sound(S, 'ticket'); S.dirty = true;
       if (t.item === 'computer' && S.day < 5 && !S.spare) { S.spare = true; say(S, 'kenny', SPARE); }
     }
@@ -254,7 +270,7 @@ export function tick(S, dt) {
     }
     const pc = t.pc;
     // Pop-ups come back, one at a time, until the blocker is on.
-    if (pc?.need.blocker && pc.regrow != null && t.status === 'open' && !S.down && (pc.regrow -= dt) <= 0) {
+    if (pc?.need.blocker && pc.regrow != null && t.status === 'open' && !S.down && !S.offline && (pc.regrow -= dt) <= 0) {
       pc.regrow = CFG.regrow[1]; if (pc.popups.length < 8) { addPopup(S, pc); S.dirty = true; if (S.app === 'remote' && S.session === t.id) sound(S, 'pop'); }
     }
     // Fixed but never closed: they want their computer back.
@@ -266,10 +282,11 @@ export function tick(S, dt) {
         strike(S, `${t.user.name} reported you for staying on their computer after ticket ${t.no} was fixed.`); if (S.end) return;
       }
     }
-    if (pc && pc.phase === 'run' && !S.down) { pc.p += dt / (pc.tool === 'virus' ? 5 : pc.tool === 'cache' ? CFG.clearing[pc.span] : pc.tool === 'sound' ? CFG.restart : pc.tool === 'look' ? CFG.updating[0] : pc.tool === 'install' ? CFG.updating[1] : pc.tool === 'search' || pc.tool === 'print' || pc.tool === 'empty' ? CFG.printing : 4); if (pc.p >= 1) { pc.p = 1; toolDone(S, t); } }
+    if (pc && pc.phase === 'run' && !S.down && !S.offline) { pc.p += dt / (pc.tool === 'virus' ? 5 : pc.tool === 'cache' ? CFG.clearing[pc.span] : pc.tool === 'sound' ? CFG.restart : pc.tool === 'look' ? CFG.updating[0] : pc.tool === 'install' ? CFG.updating[1] : pc.tool === 'search' || pc.tool === 'print' || pc.tool === 'empty' ? CFG.printing : 4); if (pc.p >= 1) { pc.p = 1; toolDone(S, t); } }
   }
+  if (S.surge && !S.tickets.some(t => waiting(S, t)) && !S.mail.some(m => late(S, m))) S.surge = false;
   if (day.blink && !S.blinked && S.clock >= day.blink) {
-    S.blinked = true; S.dirty = true; sound(S, 'strike'); const hit = S.bench.filter(b => b.phase === 'run'); hit.forEach(b => { b.p = 0; });
+    S.blinked = true; S.flicker = 2; S.dirty = true; sound(S, 'strike'); const hit = S.bench.filter(b => b.phase === 'run'); hit.forEach(b => { b.p = 0; });
     note(S, hit.length ? 'The power blinked. Imaging in progress started over.' : 'The power blinked. Nothing was imaging. Well planned.');
   }
   for (const b of S.bench) {
@@ -349,7 +366,7 @@ export const act = {
   begin(S) { S.phase = 'memo'; },
   start(S) { S.phase = 'day'; },
   view(S, v) { if (S.view !== v) { sound(S, v === 'storage' ? 'badge' : v === 'desk' ? 'sit' : S.view === 'desk' ? 'chair' : 'walk'); S.view = v; } },
-  app(S, a) { if (a === 'chat') { const u = S.chat.filter(m => !m.read).at(-1) ?? S.chat.at(-1); return act.chat(S, u?.who ?? S.chatWith); } S.app = a; },
+  app(S, a) { if (a === 'chat' && !S.offline) { const u = S.chat.filter(m => !m.read).at(-1) ?? S.chat.at(-1); return act.chat(S, u?.who ?? S.chatWith); } S.app = a; },
   chat(S, who) { S.app = 'chat'; S.chatWith = who || null; for (const m of S.chat) if (m.who === who) m.read = true; if (S.toast?.who === who && !S.toast.mail) S.toast = null; },
   shut(S) { S.app = null; },
   open(S, id) { S.app = 'tickets'; S.sel = +id; S.dir = false; ticket(S, +id).read = true; },
@@ -453,7 +470,7 @@ export const act = {
     else reopen(S, t, `Closed ticket ${t.no} without fixing it. ${t.user.name} reopened it.`);
   },
   reset(S, id) {
-    const t = ticket(S, +id); if (t.status !== 'open' || !['password', 'lock'].includes(t.kind) || S.down) return;
+    const t = ticket(S, +id); if (t.status !== 'open' || !['password', 'lock'].includes(t.kind)) return;
     if (t.kind === 'lock') return t.approved ? resolve(S, t, 'Unlocked') : fail(S, t, `Unlocked ${t.user.name} ${t.refused ? 'after Bridget said no' : 'before Bridget approved it'}.`);
     S.dir = false; t.valid ? resolve(S, t, 'Password reset') : fail(S, t, `Gave a password to someone who was not ${t.user.name}.`);
   },
@@ -492,7 +509,7 @@ export const act = {
       m.done = 'Ordered'; m.got = d.n; readyMail(S, m, answerAt(S));
     } else {
       const t = ticket(S, d.ticket); t.asked = true; const no = draw(S, 'unlock', ['yes', 'yes', 'no']) === 'no';
-      S.mail.push({ no, id: S.nid++, here: false, read: false, done: '', kind: 'unlock', ticket: t.id, at: answerAt(S), from: 'Bridget', role: 'Help Desk Manager', subj: `RE: ${t.user.name} is locked out`, body: draw(S, no ? 'unlockno' : 'unlockok', no ? UNLOCK_NO : UNLOCK_OK).replaceAll('NAME', t.user.name) });
+      S.mail.push({ no, id: S.nid++, here: false, read: false, done: '', kind: 'unlock', ticket: t.id, at: answerAt(S), from: 'Bridget', role: 'Director of IT', subj: `RE: ${t.user.name} is locked out`, body: draw(S, no ? 'unlockno' : 'unlockok', no ? UNLOCK_NO : UNLOCK_OK).replaceAll('NAME', t.user.name) });
     }
     S.draft = null; sound(S, 'sent'); note(S, 'Sent to Bridget. She answers when she answers.');
   },
@@ -550,6 +567,7 @@ const REMOTE_ACTS = ['tool', 'bonus', 'update', 'cancel', 'job', 'prn', 'dsk', '
 export function dispatch(S, name, arg) {
   if (S.paused && name !== 'pause') return;
   if (name === 'begin' ? S.phase !== 'title' : name === 'start' ? S.phase !== 'memo' : S.phase !== 'day') return;
+  if (S.offline && (DESK_ACTS.includes(name) || REMOTE_ACTS.includes(name)) && !['app', 'shut'].includes(name)) return;
   if (REMOTE_ACTS.includes(name) && (S.down || !S.session)) return;
   if (handsFull(S) && (DESK_ACTS.includes(name) || REMOTE_ACTS.includes(name))) return;
   act[name](S, arg); S.dirty = true;
