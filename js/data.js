@@ -1,5 +1,9 @@
 // All the writing and tuning for the game lives here.
 export const CFG = {
+  restart: 4,                  // real seconds to restart a computer
+  updating: [2, 4],            // real seconds to search for updates, then to install them
+  reply: [12, 45],             // in-game minutes Bridget takes to answer an email, shortest and longest
+  kudos: .2,                   // chance that a closed ticket brings a thank-you email
   printing: 2,                 // real seconds to search for a printer, or to print
   open: 480, close: 1020,      // 8:00 to 17:00, in minutes
   rate: 1.6,                   // in-game minutes per real second
@@ -22,6 +26,7 @@ export const CFG = {
   walk: .8,                    // volume of walking from storage to the office floor
   staff: 14,                   // people in the directory each day
   firstBy: 30,                 // the first ticket arrives within this many minutes of 8:00
+  monitorCable: .4,            // share of monitor requests that also need a power cable
   lull: 2,                     // real seconds with nothing to do before more work appears
   favor: 3,                    // extra tickets needed to cancel a write-up
   favorMax: 2,                 // most cancels a player can have saved up
@@ -56,6 +61,18 @@ export const DAYS = [
     rules: '6 of them computers. Urgent tickets: open within 15 minutes.' },
   { quota: 25, rate: 1.2, patience: 60, last: 880, pickup: 75, mix: ['remote', 'hw', 'password', 'combo', 'printer', 'remote', 'hw', 'disk', 'password', 'combo', 'remote', 'hw', 'printer', 'password', 'remote', 'hw', 'disk'], frauds: 2, approvals: true, pile: 9, image: 6, holds: 3, urgent: 4, blink: 840, tools: ['virus', 'browser', 'cache', 'printer', 'disk'],
     rules: '6 of them computers. Power blinks at 2:00. Every rule applies.' },
+  // Week 3: emails. assign = tickets must be assigned, not just opened. groups = some belong to another team. managers = resets need a manager's name.
+  // mail = { tickets: emails that should have been tickets, orders: hardware orders from Kenny or Dick }. In mix: route = another team's ticket, lock = a locked out coworker.
+  { quota: 20, rate: 1.2, patience: 62, last: 870, pickup: 75, mix: ['remote', 'hw', 'password', 'combo', 'remote', 'hw', 'disk', 'password', 'remote', 'combo', 'hw', 'printer'], frauds: 1, approvals: true, pile: 4, image: 2, holds: 1, assign: true, mail: { tickets: 4, orders: 0 }, tools: ['virus', 'browser', 'cache', 'printer', 'disk'],
+    rules: '2 of them computers. Assign tickets to yourself. Forward emails that are really tickets by 5:00.' },
+  { quota: 21, rate: 1.2, patience: 62, last: 870, pickup: 75, mix: ['sound', 'route', 'hw', 'updates', 'password', 'route', 'stuck', 'remote', 'hw', 'route', 'combo', 'password', 'remote'], frauds: 1, approvals: true, pile: 4, image: 2, holds: 1, assign: true, groups: true, mail: { tickets: 3, orders: 0 }, tools: ['virus', 'browser', 'cache', 'printer', 'disk', 'sound', 'updates', 'stuck'],
+    rules: '2 of them computers. Not ours? Send it to Security, Developers or HR.' },
+  { quota: 22, rate: 1.15, patience: 62, last: 870, pickup: 75, mix: ['remote', 'password', 'hw', 'combo', 'route', 'password', 'remote', 'hw', 'stuck', 'password', 'route', 'combo', 'remote'], frauds: 2, approvals: true, pile: 4, image: 2, holds: 1, assign: true, groups: true, managers: true, mail: { tickets: 3, orders: 2 }, tools: ['virus', 'browser', 'cache', 'printer', 'disk', 'sound', 'updates', 'stuck'],
+    rules: '2 of them computers. Orders: ask Bridget, then ship to the right address. Resets need the manager too.' },
+  { quota: 23, rate: 1.15, patience: 60, last: 870, pickup: 75, mix: ['lock', 'remote', 'hw', 'route', 'password', 'combo', 'remote', 'lock', 'hw', 'updates', 'password', 'route', 'combo', 'remote'], frauds: 1, approvals: true, pile: 5, image: 2, holds: 2, urgent: 2, assign: true, groups: true, managers: true, mail: { tickets: 3, orders: 1 }, tools: ['virus', 'browser', 'cache', 'printer', 'disk', 'sound', 'updates', 'stuck'],
+    rules: '2 of them computers. Locked out coworkers: email Bridget first, then do what she says.' },
+  { quota: 25, rate: 1.1, patience: 60, last: 880, pickup: 75, mix: ['remote', 'route', 'lock', 'hw', 'password', 'combo', 'sound', 'route', 'hw', 'password', 'lock', 'remote', 'combo', 'stuck', 'route', 'hw'], frauds: 2, approvals: true, pile: 5, image: 3, holds: 2, urgent: 3, blink: 810, assign: true, groups: true, managers: true, mail: { tickets: 4, orders: 2 }, tools: ['virus', 'browser', 'cache', 'printer', 'disk', 'sound', 'updates', 'stuck'],
+    rules: '3 of them computers. Power blinks at 1:30. Every rule applies.' },
 ];
 export const ITEMS = {
   headset: 'Headset', mouse: 'Mouse', keyboard: 'Keyboard', monitor: 'Monitor', computer: 'Computer', power: 'Power cable',
@@ -142,6 +159,32 @@ export const REMOTE = {
     ['Too many congratulations', 'I am the millionth visitor, apparently many times. Please close all of these before my 1 o\'clock sees my screen.'],
   ],
 };
+// Unlocked in week 3.
+Object.assign(REMOTE, {
+  sound: [
+    ['No sound', 'My computer stopped making noise. At first I thought everyone had finally left me alone. Please bring the sound back.'],
+    ['Video calls are mimes now', 'I can see people talking, but I cannot hear them. Honestly, it is an improvement, but I have a review at 3.'],
+    ['Speakers gave up', 'I turned the volume to 100, then to 100 again. Nothing. I have not restarted it, because I do not like change.'],
+  ],
+  updates: [
+    ['Asks to update, then does not', 'A box tells me I am missing updates. I press "Later". It has been later for two years.'],
+    ['Missing 47 updates', 'My computer says it is missing updates. I checked behind the desk and did not find any.'],
+    ['Old and slow, like me', 'My computer is slow, and it says updates are missing. I miss things too, but I still come in on time.', true],
+  ],
+  stuck: [
+    ['Browser will not open', 'I click the browser and nothing happens. I have clicked it 30 times now, to encourage it.'],
+    ['Internet is broken on my side', 'The browser icon does nothing. It was fine until I had 212 tabs open. I needed all of them.'],
+    ['It is open, but it is not', 'My computer says the browser is already running. I have looked everywhere, and I do not see it.'],
+  ],
+});
+// The browser in Task checker, and what else may be running: [name, what happens if you end it, true if it restarts the computer].
+export const BROWSER = 'browzer.exe';
+export const PROCESSES = [
+  ['solitaire.exe', 'Ended. Somebody down the hall just said "no, no, no".'], ['weather_pal_helper.exe', 'Ended. It started again. It will always start again.'], ['clock.exe', 'You cannot end time. It was worth a try.'],
+  ['spreadsheet_19.exe', 'Ended. Spreadsheets 1 to 18 look nervous.'], ['browzer_toolbar.exe', 'That is only the toolbar. The browser is still stuck.'], ['bowser.exe', 'That is a game. It is not the browser.'], ['fish_screensaver.exe', 'Ended. The fish are free.'],
+  ['printer_feelings.exe', 'Ended. The printer felt that.'], ['ext_404_listener.exe', 'Access denied. It asked for your name.'], ['browse_lunch_menu.exe', 'Ended. It was soup.'],
+  ['do_not_end_this.exe', 'You ended it anyway. The computer is restarting.', true], ['everything.exe', 'That was everything. The computer is restarting.', true],
+];
 // Extra remote problems, unlocked from day 2 on.
 Object.assign(REMOTE, {
   printer: [
@@ -187,6 +230,13 @@ export const MIX = {
   disk: { name: ['a full disk', 'no room at all'], text: [
     ['It says my disk is full, so nothing saves.'], ['There is no space left on this computer, and I have only ever made one document.'], ['My disk is full, and now the mouse is slow too. I think it is the weight.', true]] },
 };
+Object.assign(MIX, {
+  sound: { name: ['no sound at all', 'a silent computer'], text: [['My computer has gone completely quiet, speakers and all.'], ['There is no sound. I have been nodding at a video call for an hour.']] },
+  updates: { name: ['missing updates', 'two years of "Later"'], text: [['It keeps saying updates are missing.'], ['I pressed "Later" on the updates so often that it now just sighs.'], ['It says I am missing updates, and the mouse has started to crawl.', true]] },
+  stuck: { name: ['a browser that hides', 'a browser on strike'], text: [['The browser will not open, no matter how hard I click it.'], ['My computer swears the browser is already open. I cannot see it.']] },
+});
+// Pairs that would contradict each other in one ticket.
+export const MIX_NEVER = [['browser', 'stuck']];
 export const MIX_JOIN = ['Also: ', 'While I have you: ', 'Second thing. ', 'Oh, and one more. ', 'That is not even why I wrote. ', 'Unrelated, I hope: '];
 export const PASSWORDS = [
   ['Password reset', 'I changed my password on Friday and celebrated all weekend. Please reset it.'],
@@ -210,14 +260,15 @@ export const HARDWARE = {
   computer: ['Computer smells like toast', 'It was not near any toast. I need a replacement computer, and maybe a window.'],
 };
 // Arrives shortly before 5:00 on full-shift days.
-export const LAST_CALL = ['Quick question before you go', 'I know it is almost five. It is only a small thing. It is several small things, and they are all on my screen.'];
+// It can be any kind of ticket. One of these goes in front of the usual text.
+export const LAST_CALL = ['Quick question before you go.', 'I know it is almost five, sorry.', 'You are still here! Great.', 'This will only take a second, or an hour.', 'I saw you reach for your coat, so I typed fast.', 'I had this problem all day and only remembered now.'];
 // Repeat visits after a partial cookie clearing.
 export const AGAIN = [
   ['It came back', 'The page is broken again, in exactly the same way. Did you clear all of it, or only the parts you liked?'],
   ['Me again', 'It worked for a while, and I told people about you. Now it is broken again, and I have told them that too.'],
 ];
 // When weekend tickets were sent.
-export const WEEKEND = ['Saturday, 2:14 AM', 'Saturday, 11:40 PM', 'Sunday, 6:02 AM', 'Sunday, 4:55 PM', 'Friday, 5:01 PM'];
+export const WEEKEND = ['Friday, 5:01 PM', 'Saturday, 2:14 AM', 'Saturday, 11:40 PM', 'Sunday, 6:02 AM', 'Sunday, 4:55 PM'];   // in order
 // Bridget, when someone complains that you never closed their ticket.
 export const REPORTED = [
   'NAME in DEPT just called me. Their computer has been fixed for half an hour, and you are still on it. They watched the mouse sit there. Please close the ticket when you finish, so they can go back to work.',
@@ -343,9 +394,142 @@ export const MEMOS = [
     'Ten days! Most people do not get this far, and we had to order more of this letter. There is cake on floor 9. Please do not look for it.',
     'Corporate would like 25 tasks, at least 6 of them computers. The power blinks again at 2:00 PM, because Sherman wants his plug back.'],
     fresh: 'No new rules. Legal holds, urgent tickets, badges, approvals and the blink all apply.' },
+  { from: 'Bridget, Help Desk Manager', face: 'bridget', subject: 'Day 11: you have mail', body: [
+    'Your mailbox works now. I am sorry. People who do not like tickets will email you instead, and some will email you just to talk. There is also a new, smaller pile in storage.',
+    'Corporate wants 20 tasks today, at least 2 of them computers.'],
+    fresh: 'New: opening a ticket is no longer enough. Press Assign to me within 30 minutes. Also new: email. If a message should have been a ticket, forward it to the queue by 5:00. If not, mark it as read. Forwarded ones can wait until tomorrow. Ones you miss come back tomorrow as URGENT.' },
+  { from: 'Bridget, Help Desk Manager', face: 'bridget', subject: 'Day 12: not our problem', body: [
+    'We get blamed for everything, and from today we can share that feeling. Some tickets belong to other teams. 21 tasks, at least 2 of them computers.'],
+    fresh: 'New: send tickets to the right team. Security: blocked emails, travel, stolen hardware. Developers: stuck sales, missing accounts, misspelled customers. HR: paystubs and name changes. Also new: no sound (restart), missing updates (search, install, reboot) and stuck browsers (end browzer.exe in Task checker, then open it).' },
+  { from: 'Brooke, Human Resources', face: 'brooke', subject: 'Day 13: who is your manager?', body: [
+    'A man called yesterday with the right name, the right department and the right badge. He was a very prepared stranger. So now we ask one more question.',
+    'Corporate would like 22 tasks, at least 2 of them computers.'],
+    fresh: 'New: password requests must also name the right manager. It is in the directory. Also new: Kenny or Dick may email you for hardware. Order it from Bridget, wait for her answer, then ship it to the exact address in their email. Mistakes are a write-up.' },
+  { from: 'Sherman, Systems Administrator', face: 'sherman', subject: 'Day 14: even us', body: [
+    'People on our own team lock themselves out. I have never done this. If you get a ticket from me that says I did, it is a test. Please pass it quietly.',
+    'Bridget says 23 tasks, at least 2 of them computers.'],
+    fresh: 'New: when one of us is locked out, press Send email to ask Bridget. She answers when she answers. If she says yes, reset the password. If she says no, deny the request. Unlocking without her approval is a write-up.' },
+  { from: 'Bridget, Help Desk Manager', face: 'bridget', subject: 'Day 15: third Friday', body: [
+    'Nobody at this desk has made it to a third Friday. I had to ask HR what happens next, and they had to look it up. The page was missing.',
+    'Corporate wants 25 tasks, at least 3 of them computers. The power blinks at 1:30 PM.'],
+    fresh: 'No new rules. Assign, forward, order, ship, ask Bridget, and read every address twice.' },
 ];
+// ---------- week 3 ----------
+// Who each department answers to. Password requests have to name them from day 13.
+export const MANAGERS = {
+  'Accounts Payable': 'Linda Frost', 'Accounting': 'Linda Foster', 'Marketing': 'Rita Sloane', 'Sales': 'Rick Sloan', 'Facilities': 'Burt Nolan', 'Legal': 'Simone Achebe', 'Payroll': 'Grant Ellery', 'Purchasing': 'Greta Ellroy',
+  'Reception': 'Mavis Dunn', 'Records': 'Mason Dunne', 'Shipping': 'Cliff Barton', 'Mailroom': 'Cliff Burton', 'Customer Service': 'Joy Merritt', 'Human Resources': 'Brooke', 'Quality': 'Roy Merrick', 'Security': 'Doug', 'Training': 'Paula Voss',
+};
+// Other teams, and the tickets that belong to them.
+export const TEAMS = { security: 'Security', dev: 'Developers', hr: 'HR' };
+export const ROUTE = {
+  security: [
+    ['My emails are being blocked', 'Everything I send to our biggest client comes back with a red stamp that says "blocked for your safety". I feel very safe and very fired.'],
+    ['Going abroad for 9 days', 'I will be out of the country for 9 days and need my account to work there. I am told it locks if it sees a beach.'],
+    ['Laptop was stolen', 'Somebody took my laptop out of my car. They left the car. I am not sure which one hurts more.'],
+    ['Traveling for 3 weeks', 'I am working from another country for 3 weeks. Please tell the system it is really me, just warmer.'],
+    ['Phone is gone', 'My work phone was stolen on the train. I called it, and a man said he likes it.'],
+    ['Customer says I am spam', 'My emails get blocked before they arrive. I did write "AMAZING OFFER", but it was a good offer.'],
+  ],
+  dev: [
+    ['Sale is stuck on pending', 'The sale I entered on Monday still says "pending" in the order system. The customer has since had a birthday.'],
+    ['Account not found', 'The customer system says "account not found" for a customer who is standing in front of me. I can find her just fine.'],
+    ['Customer name is misspelled', 'The order system has a customer saved as "Mr. Butts". It is Mr. Batts. I cannot edit it, and he can see it.'],
+    ['Order says pending forever', 'I sold 12 desks. The order system has been thinking about it since last week.'],
+    ['System lost a client', 'One of our client accounts is not found in the database. It was our largest, so it should be easy to spot.'],
+    ['Wrong name on every invoice', 'The system prints "Jhon" on every invoice for John. He has started signing it that way.'],
+  ],
+  hr: [
+    ['Missing paystub', 'My last paystub is not in the portal. The money came, but I would like proof that I earned it.'],
+    ['I changed my name', 'I got married, and my name is different now. Please change it on my records. Keep the old one in case.'],
+    ['Paystub from March is gone', 'I need my March paystub for an apartment. The landlord did not accept a drawing of it.'],
+    ['Name change', 'I legally changed my name, and my file still has the old one. It took a judge five minutes, so this should be quick.'],
+    ['Cannot find my paystub', 'The bank wants two paystubs, and I can only see one. I worked both weeks. Ask anyone.'],
+    ['New last name, old badge record', 'My divorce is final. Please put my own last name back in my records. I have missed it.'],
+  ],
+};
+// When a ticket goes to the wrong team, it comes back.
+export const BOUNCE = {
+  security: 'Security sent it back: "We looked at it suspiciously. It is not ours."', dev: 'Developers sent it back: "Cannot reproduce. Not our code."', hr: 'HR sent it back: "We feel heard by this ticket, but it is not ours."',
+};
+// Coworkers who can get locked out. why = [title, text].
+export const LOCKED = {
+  brett: ['Locked out, do not laugh', 'I let my cat pick my new password. He will not tell me what it is. Can you unlock me?'],
+  kenny: ['Locked myself out', 'I was showing someone how accounts get locked. It was a very good demonstration. Please unlock me.'],
+  toshi: ['My account is locked', 'I typed my password correctly five times. The keyboard disagreed. Please unlock my account.'],
+  darius: ['Account locked', 'The system wants proof that I am me. I said "ask me anything", and it locked me. Please help.'],
+  sherman: ['Unlock me', 'I am locked out of the system I built. It learned that from me. Unlock it. Tell no one.'],
+};
+// Kenny, the first time a replacement computer is requested in week 1.
+export const SPARE = 'Someone needs a new computer already? I set up a few for you, in case a replacement comes up. They are on the shelf in storage. I will show you how to do it yourself later.';
+
+// ---------- mailbox ----------
+// How people start and end an email that should have been a ticket.
+export const MAIL_HI = ['Hi, I do not know if this is the right address.', 'Hello! I do not really do tickets, so here is an email.', 'To whoever answers fastest:', 'Hi. I tried the ticket page, but it asked me questions.', 'Hey, quick one.', 'Good morning, or whenever you read this.', 'I already told the person next to me about this. They suggested you.'];
+export const MAIL_BYE = ['No rush, but today.', 'Thanks in advance, and also after.', 'Please do not reply all.', 'Sent from my other computer.', 'Let me know. Or just fix it. That is better.', 'I will be at my desk, staring at it.'];
+// Forwarding something that is not a ticket.
+export const NOT_TICKET = ['The ticket queue read it twice and sent it back.', 'The queue does not accept feelings. It is back in your mailbox.', 'Toshi closed it: "This is not a ticket. Nice email, though."'];
+// Hardware orders. LIST and PLACE are filled in by the game.
+export const ORDERS = {
+  Kenny: [
+    ['Hardware for the new site', 'We are opening a small office. It has walls, but no computers. I need LIST, sent to PLACE. Could you get them from Bridget? She likes you better.'],
+    ['Site visit, short on gear', 'I am at a site, and somebody counted wrong. It was me. Please order LIST from Bridget and ship it to PLACE.'],
+    ['Help a field guy out', 'The truck arrived with 40 mouse pads and nothing else. I need LIST at PLACE. Bridget has to order it.'],
+  ],
+  Dick: [
+    ['Project Phoenix, phase 2', 'Per my last email, which I did not send, the project needs LIST. Order from Bridget and ship to PLACE. This is on the critical path. So am I.'],
+    ['Action item for you', 'Circling back before we have circled once. We need LIST shipped to PLACE. Bridget approves the order. Please action.'],
+    ['Site readiness: red', 'The site is not ready, because it is missing LIST. Ask Bridget, then ship it to PLACE. I have a slide about this.'],
+  ],
+};
+export const ORDER_FROM = { Kenny: 'Field Support', Dick: 'Project Manager, Site Lead' };
+// Each list holds one street and its lookalikes. Any of them can be the right one.
+export const ADDRESSES = [
+  ['114 Pine Street, Suite 2', '141 Pine Street, Suite 2', '114 Pine Street, Suite 20', '114 Pike Street, Suite 2'],
+  ['2200 Harbor Road, Dock B', '2200 Harbor Road, Dock D', '2020 Harbor Road, Dock B', '2200 Arbor Road, Dock B'],
+  ['58 Mill Lane, Floor 3', '85 Mill Lane, Floor 3', '58 Mill Lane, Floor 8', '58 Hill Lane, Floor 3'],
+  ['907 West Oak Avenue', '907 East Oak Avenue', '970 West Oak Avenue', '907 West Oak Court'],
+  ['31 Center Plaza, Unit 9', '13 Center Plaza, Unit 9', '31 Center Plaza, Unit 6', '31 Centre Place, Unit 9'],
+];
+// Bridget's answers.
+export const ORDER_OK = ['Ordered. I told Corporate it was for the Savings sign. Everything is boxed and waiting at the loading dock. Where is it going?', 'Done. I had to fill out a form about forms. The boxes are ready. Where do they ship?', 'Approved, and do not tell Marketing that we have money. The boxes are packed. Tell me the address.'];
+export const UNLOCK_OK = ['Approved. I asked them three questions, and they got two right, which is normal for them. Go ahead and unlock NAME.', 'Yes, that is really NAME. I can see them from here, and they look ashamed. You can unlock the account.', 'Fine. Unlock NAME. Please tell them this is the last time, as we always do.'];
+// About one answer in three. Each has to say no clearly, because both buttons look the same.
+export const UNLOCK_NO = ['No. NAME is sitting next to me, logged in, eating my lunch. Whoever wrote that ticket is not NAME. Deny it.', 'Not approved. NAME has training until 5:00, and being locked out is how they skip it. Deny the request.', 'No. I checked, and that request came from a computer on floor 9. We do not have a floor 9. Please deny it, and do not answer if it writes back.', 'Absolutely not. This is the fourth time this week, and it is no longer an accident. It is a hobby. Deny it, and I will talk to NAME.'];
+// Thank-you notes. TITLE is the ticket they are about.
+export const KUDOS = [
+  ['Thank you!', 'You fixed "TITLE" so fast that I did not have time to get coffee. Next time, please be slower.'],
+  ['You are my favorite', 'I told my whole team about you. Several of them are now planning to have problems.'],
+  ['It works!', '"TITLE" is solved. I drew you a picture, but the scanner is broken. Please do not fix the scanner.'],
+  ['A kind word', 'In 11 years, nobody at the Help Desk has fixed anything for me on the first try. I cried a little. Thank you.'],
+  ['5 stars', 'I would rate this fix 5 stars, but the survey asked for my badge number, and I got scared.'],
+];
+// Emails that only tell a story. One list per day from day 11. at = minutes since midnight.
+export const STORY = {
+  10: [
+    { at: 480, from: 'Chet Hargrove', role: 'CEO', subj: 'Exciting times', body: 'Team, I am writing this from a boat. We had our best quarter ever, which is why there will be no raises. I want everyone to feel like family, so please do not ask me for money. Onward! Chet' },
+    { at: 480, from: 'Mailbox setup', role: 'Automatic message', subj: 'Your mailbox is ready', body: 'Your mailbox was created in only 2 weeks. You have 3 MB of space. Older emails are deleted every night, to save room for newer ones we will also delete.' },
+    { at: 700, from: 'Brooke', role: 'Human Resources', subj: 'Lunch thefts', body: 'Someone is still eating lunches with other people\'s names on them. The latest victim was a soup. We have formed a committee. The committee meeting had sandwiches, and two are missing.' },
+  ],
+  11: [
+    { at: 520, from: 'Chet Hargrove', role: 'CEO', subj: 'RE: RE: RE: boat', body: 'Please stop replying to all about the boat. The boat is a tax matter. My door is always open. It is the boat\'s door. Chet' },
+    { at: 760, from: 'Brett', role: 'Help Desk', subj: 'FW: FW: funny cat', body: 'You have to see this. The picture did not attach. It never does. Just imagine a cat, but at a desk, and it is better at this than we are.' },
+  ],
+  12: [
+    { at: 500, from: 'Ext. 404', role: 'Voicemail to email', subj: 'You have 1 new voicemail', body: 'Voicemail from extension 404, 3:04 AM, 9 seconds. Automatic text: "Hello. This is the Help Desk. We are returning your call from tomorrow."' },
+    { at: 720, from: 'Chet Hargrove', role: 'CEO', subj: 'Innovation', body: 'I had an idea on the boat: what if computers did not break? Please look into this and report back by Friday. Chet' },
+  ],
+  13: [
+    { at: 490, from: 'Sherman', role: 'Systems Administrator', subj: 'Rack 13', body: 'Someone asked the whole company what is in rack 13. There is no rack 13. There is a rack 12, a rack 14, and a warm space. Do not put your hand in the warm space.' },
+    { at: 800, from: 'Building Services', role: 'Notice', subj: 'Elevator', body: 'The elevator now has a button for floor 9. We did not install it. Please do not press it, even if it is lit. If you have already pressed it, please tell us how the cake was.' },
+  ],
+  14: [
+    { at: 480, from: 'Chet Hargrove', role: 'CEO', subj: 'A personal note to the Help Desk', body: 'I hear the Help Desk closed a record number of tickets. I do not know what a ticket is, but it sounds expensive. Keep it up, or down. Whichever is good. Chet' },
+    { at: 660, from: 'You', role: 'Sent from your own account', subj: 'Do not open this', body: 'You opened it. I knew you would, because I did. When they offer you the desk on floor 9, ask who sat there before. Then look at the handwriting. It is on all your sticky notes.' },
+  ],
+};
 // Notes from whoever had the desk before. They show up on the left sticky from day 2.
-export const FOUND = [null, 'Found under the keyboard: "If you can read this, do not answer extension 404."', 'Found in the drawer: "I counted the badges. There is one extra."', 'Found behind the monitor: "Approvals print on floor 9. We have 8 floors."', 'Found taped under the desk: "Ask Sherman what is in rack 13. Ask once."', 'Found in the pile: "Do not wipe the one that hums."', 'Found in a floor 9 box: a badge, number 9999. The photo is of your desk.', 'Found inside the USB cap: "It copies both ways."', 'Found in the printer: "I did not leave. I am still in the queue."', 'Found on your monitor, in your handwriting: "Welcome to floor 9."'];
+export const FOUND = [null, 'Found under the keyboard: "If you can read this, do not answer extension 404."', 'Found in the drawer: "I counted the badges. There is one extra."', 'Found behind the monitor: "Approvals print on floor 9. We have 8 floors."', 'Found taped under the desk: "Ask Sherman what is in rack 13. Ask once."', 'Found in the pile: "Do not wipe the one that hums."', 'Found in a floor 9 box: a badge, number 9999. The photo is of your desk.', 'Found inside the USB cap: "It copies both ways."', 'Found in the printer: "I did not leave. I am still in the queue."', 'Found on your monitor, in your handwriting: "Welcome to floor 9."', 'Found in the mailbox slot: "They read the emails you do not forward."', 'Found behind the phone: "HR has my file. HR has your file. It is one file."', 'Found on a shipping label: "Return to sender, floor 9."', 'Found under your chair: "Sherman locks himself out on purpose. Ask from what."', 'Found in your own coat: "You wrote these. All of them."'];
 // Messages from the team during the day. at = minutes since midnight.
 export const CHATTER = [
   [{ at: 560, who: 'brett', text: 'Day 1? Nice. We had a pool going on whether you would find the desk. I had "no", so you owe me four dollars. Tip: if you update a browser, uncheck the box about the toolbar. Nobody has ever wanted the toolbar.' }],
@@ -358,6 +542,11 @@ export const CHATTER = [
   [{ at: 750, who: 'sherman', text: 'Thirty minutes until the blink. Finish what you are imaging, or start it after.' }, { at: 800, who: 'kenny', text: 'The lights came back in a different order.' }],
   [{ at: 540, who: 'brett', text: 'Someone marked "lunch" as urgent. I respect that.' }, { at: 820, who: 'darius', text: 'I took the elevator. There is a 9 on it now. I did not press it. It was already lit.' }],
   [{ at: 560, who: 'toshi', text: 'Do not eat the floor 9 cake.' }, { at: 810, who: 'sherman', text: 'Thirty minutes until the blink. I need my plug.' }, { at: 900, who: 'brett', text: 'I ate the floor 9 cake. It was fine. It knew my name.' }],
+  [{ at: 545, who: 'toshi', text: 'You got a mailbox. Forward anything with a real problem in it. Do not forward the CEO. I did that once, and now I am on a list for boat photos.' }, { at: 960, who: 'kenny', text: 'One hour left. Check your mail before you go. The ones you forget come back angry.' }],
+  [{ at: 550, who: 'darius', text: 'Quick guide. Stolen or blocked: Security. Broken system, wrong customer: Developers. Paper about people: HR. Everything else: us, forever.' }, { at: 790, who: 'brett', text: 'In Task checker, read the whole name. I ended "everything.exe" once. It was everything.' }],
+  [{ at: 530, who: 'kenny', text: 'If I email you for hardware, please read the address slowly. Last month 3 monitors went to a bakery. They were very happy, and I was not.' }, { at: 700, who: 'toshi', text: 'Dick is the project manager. He is on site, and in charge of it. He says "circle back" a lot. Just ship the boxes.' }],
+  [{ at: 540, who: 'brett', text: 'If I get locked out today, it was the cat.' }, { at: 810, who: 'sherman', text: 'Somebody asked about the warm space. Stop asking about the warm space.' }],
+  [{ at: 560, who: 'darius', text: 'The elevator opened on our floor this morning. Nobody was in it. There was cake.' }, { at: 780, who: 'sherman', text: 'Thirty minutes until the blink. This one is not me.' }, { at: 930, who: 'toshi', text: 'Is that your handwriting on the sticky notes? It looks like your handwriting.' }],
 ];
 // Bridget's review when you survive the day.
 export const REVIEWS = [
@@ -371,4 +560,9 @@ export const REVIEWS = [
   { subject: 'Review: day 8', body: 'The power is back. So is a second copy of Sherman\'s calendar, with different meetings in it. We are choosing the better one.' },
   { subject: 'Review: day 9', body: 'Twenty-two tasks. Corporate called it "a good start", at 5:00 PM, on a Thursday.' },
   { subject: 'Week 2 complete', body: 'Corporate took away whatever was left of the pile. Floor 9 called to thank you, and asked for you by name. I told them we do not have a floor 9. They said "not yet". On Monday your mailbox finally gets turned on. I am sorry.' },
+  { subject: 'Review: day 11', body: 'You survived your first day of email. Most people stop trusting others around now. That is normal, and it helps.' },
+  { subject: 'Review: day 12', body: 'Developers sent flowers to thank you for the tickets. The card says "please stop". I think that means it is working.' },
+  { subject: 'Review: day 13', body: 'The boxes went out. I got a call from a very happy office, or possibly a very happy bakery. I will find out tomorrow.' },
+  { subject: 'Review: day 14', body: 'Everybody on the team who should be logged in is logged in. Sherman asked me to say that he was never locked out. I am saying it.' },
+  { subject: 'Week 3 complete', body: 'Nobody has sat at your desk this long. Corporate asked for your picture, and floor 9 already had one. On Monday people will start walking up without an appointment. I told them where you sit. They said they knew.' },
 ];

@@ -53,6 +53,12 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 20px;margin-bottom:14px;f
 #screen .drv{display:flex;align-items:center;gap:14px;width:100%;margin-top:10px;padding:12px 14px}.drv b{width:34px;text-align:left}.use{flex:1;height:22px;border:3px solid var(--ink);background:#fff}.use i{display:block;height:100%;background:#2fa74f}.use.full i{background:var(--red)}.drv span:last-child{width:84px;text-align:right}
 .sel{border:3px solid var(--ink);margin-top:8px;background:#fff}#screen .sel button,.sel span{display:block;width:100%;text-align:left;border:0;background:#fff;padding:4px 12px;font-size:18px;font-weight:500}#screen .sel button:hover{background:#dcebfa}#screen .sel button.on{background:var(--blue);color:#fff}
 .files.beside{padding-left:150px}.cmd.beside{left:138px}
+/* week 3: email, teams, five icons */
+.mail .from{display:flex;white-space:pre;margin-bottom:6px!important}.mail .from span{margin-left:auto}.qty p{display:flex;align-items:center;gap:14px;margin-bottom:8px!important}.qty span{width:120px}.qty b{width:26px;text-align:center;font-size:24px}#screen .qty button{padding:2px 16px;font-size:22px}
+.win .quote{background:#fff;border-left:6px solid var(--tan);padding:8px 14px;font-size:18px;margin:12px 0 0}.drop.ship{max-width:440px}.acts.teams{align-items:center;gap:8px;border-top:2px solid var(--tan);padding-top:12px;font-size:18px}.acts.teams span{margin-right:4px}
+.desk3.small{gap:3px;top:8px}#screen .desk3.small button{font-size:16px;padding:2px 0;white-space:nowrap}.desk3.small img{width:58px;height:58px;margin-bottom:0}
+.win table.four{font-size:17px}.win article:has(table.four){padding-top:4px;padding-bottom:4px}.win table.four td,.win table.four th{padding-right:6px}
+.win article:has(.teams){padding-top:12px;padding-bottom:8px}.win article:has(.teams) p:not(.teams){margin-bottom:8px}
 /* desk notes */
 .sticky{position:absolute;background:var(--note);border:2px solid var(--ink);padding:10px 12px;font-size:23px;line-height:1.25}#stick1{left:1692px;top:110px;width:212px;transform:rotate(2deg)}#stick2{left:22px;top:130px;width:200px;transform:rotate(-2deg)}
 /* storage and visitors */
