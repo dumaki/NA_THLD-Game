@@ -80,7 +80,7 @@ export const ITEMS = {
   headset: 'Headset', mouse: 'Mouse', keyboard: 'Keyboard', monitor: 'Monitor', computer: 'Computer', power: 'Power cable',
 };
 // Everyone who works here. Each day's directory is CFG.staff of them, picked at random.
-// art = which user-N.png they use. badge is what the directory says. fake = a near miss some password requests use.
+// art: odd = man-<first name>.png, even = woman-<first name>.png (built from Ben's parts). badge is what the directory says. fake = a near miss some password requests use.
 export const USERS = [
   { name: 'Pat Mullins', dept: 'Accounts Payable', art: 1, badge: '3317', fake: 'Patrick Mullins' },
   { name: 'Dana Whitlock', dept: 'Marketing', art: 2, badge: '4052', fake: 'Dana Whitlow' },
