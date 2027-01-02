@@ -175,8 +175,10 @@ function render() {
   const v = visitor(S), t = v && ticket(S, v.id);
   $('visitor').hidden = !v;
   if (v) {
-    $('visitor').className = v.gone > 0 ? 'bye' : '';
-    const src = `art/user-${t.user.art}.png`; if ($('vimg').getAttribute('src') !== src) $('vimg').src = src;
+    const man = manPic(t.user); $('visitor').className = (v.gone > 0 ? 'bye' : '') + (man ? ' man' : '');
+    const mood = t.visit === 'served' ? 'happy' : v.mad || v.ahem || v.gone > 0 ? 'annoyed' : 'neutral', mouth = `art/mouth-${mood}.png`;
+    $('vmouth').hidden = !man; if (man && $('vmouth').getAttribute('src') !== mouth) $('vmouth').src = mouth;
+    const src = `art/${man || 'user-' + t.user.art}.png`; if ($('vimg').getAttribute('src') !== src) $('vimg').src = src;
     $('vimg').alt = t.user.name; $('bubble').textContent = v.say || `Hi, ${t.user.name.split(' ')[0]} from ${t.user.dept}. I'm here for my ${ITEMS[t.item].toLowerCase()}${t.cable ? ' and power cable' : ''}.`;
   }
   $('hands').classList.toggle('busy', handsFull(S));
@@ -356,7 +358,9 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 // Load art that first appears mid-game, so nothing pops in late.
-function preload() { for (const n of [...['brett', 'toshi', 'kenny', 'darius', 'bridget', 'brooke', 'sherman'].map(f => 'face-' + f), ...new Set(USERS.map(u => 'user-' + u.art)), 'item-oldpc', 'pile-computers', 'pc-drive', 'pc-folder', 'pc-trash', 'pc-update', 'pc-tasks', 'pc-browser']) (preload.kept ??= []).push(Object.assign(new Image(), { src: `art/${n}.png` })); }
+// The men on the staff list (art 1 and 3) have their own picture, art/man-<first name>.png, and a separate mouth for their mood. Women still use the stand-ins.
+const manPic = u => u.art % 2 ? 'man-' + u.name.split(' ')[0].toLowerCase() : '';
+function preload() { for (const n of [...['brett', 'toshi', 'kenny', 'darius', 'bridget', 'brooke', 'sherman'].map(f => 'face-' + f), 'mouth-neutral', 'mouth-annoyed', 'mouth-happy', ...new Set(USERS.map(u => manPic(u) || 'user-' + u.art)), 'item-oldpc', 'pile-computers', 'pc-drive', 'pc-folder', 'pc-trash', 'pc-update', 'pc-tasks', 'pc-browser']) (preload.kept ??= []).push(Object.assign(new Image(), { src: `art/${n}.png` })); }
 function boot(d) { S = d?.S?.v === 15 ? d.S : fresh(); if (d?.S && S.phase === 'day') S.paused = true; S.dirty = true; fit(); render(); preload(); window.__game = { lag, song, sad, clips: CLIPS, get audio() { return audio; }, get S() { return S; }, go: (d, seed) => { S = newGame(seed, d); }, tick: s => { for (let i = 0; i < s * 10; i++) tick(S, .1); } }; requestAnimationFrame(frame); }
 const hot = window.claude?.hot; hot?.snapshot?.(() => ({ S: { ...S, sounds: [] } }));
 hot?.ready ? hot.ready(boot) : boot(hot?.data);

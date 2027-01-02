@@ -552,7 +552,7 @@ export const act = {
     const pc = t.item === 'computer', both = t.cable, cable = t.item === 'power' && S.power;
     if (!S.held && !cable) { v.say = S.power ? `That is only a cable. I need a ${thing(t)}${both ? ' to go with it' : ''}.` : `Just the ${thing(t)}${both ? ' and a power cable' : ''}, please. It should be on a shelf somewhere.`; return; }
     if (S.heldPc && !cable) { v.say = `That one still says floor 9 on it. I will wait for the ${thing(t)}.`; return; }
-    if (!cable && S.held !== t.item) { const got = ITEMS[S.held].toLowerCase(); v.say = `That is a ${got}. I need a ${thing(t)}.`; return strike(S, `Tried to give ${t.user.name} a ${got} instead of a ${thing(t)}.`); }
+    if (!cable && S.held !== t.item) { const got = ITEMS[S.held].toLowerCase(); v.mad = true; v.say = `That is a ${got}. I need a ${thing(t)}.`; return strike(S, `Tried to give ${t.user.name} a ${got} instead of a ${thing(t)}.`); }
     if (both && !S.power) { v.say = pc ? 'Does it run on hope? I need a power cable too.' : 'It is a very nice black rectangle. I need a power cable too.'; return; }
     if (pc && S.stock) S.stock--;
     if (both || cable) S.power = false;
