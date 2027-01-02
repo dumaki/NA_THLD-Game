@@ -9,10 +9,18 @@ const pick = (S, a) => a[Math.floor(rnd(S) * a.length)];
 // Hands out every entry of a list once before repeating any. What is left is kept in S, so it survives a save.
 const draw = (S, key, list) => { if (!S.bags[key]?.length) S.bags[key] = shuffle(S, list); return S.bags[key].pop(); };
 
+// What the storage shelf holds each morning. Monitors and keyboards are single drawings, so they are kept by letter.
+export const PCS = 8, SHELF = { headset: 9, mouse: 9, power: 9, monitor: 'abcdefghij', keyboard: 'abcdefgh' };
+// What is still on the shelf while something is in your hands.
+export const onShelf = (S, k) => k === 'computer' ? S.stock - (S.held === k) : k === 'power' ? S.inv.power - S.power : k in { monitor: 1, keyboard: 1 } ? S.held === k ? S.inv[k].replace(S.heldBox, '') : S.inv[k] : S.inv[k] - (S.held === k);
+// Given away. Nothing but computers ever runs out: an empty box is a full one again.
+function used(S, k) { const v = S.inv[k]; S.inv[k] = (typeof v === 'string' ? v.replace(S.heldBox, '') : v - 1) || SHELF[k]; }
 export function newGame(seed = Date.now() | 0, day = 0, week = [], record = {}) {
-  const S = { v: 15, offline: false, surge: false, gap: 0, flicker: 0, mail: [], mailSel: null, draft: null, outbox: [], spare: !!record.spare, staff: [], seed, day, week, phase: 'title', clock: CFG.open, view: 'desk', app: null, sel: null, session: null, dir: false, down: false,
+  const S = { v: 16, offline: false, surge: false, gap: 0, flicker: 0, mail: [], mailSel: null, draft: null, outbox: [], spare: !!record.spare, staff: [], seed, day, week, phase: 'title', clock: CFG.open, view: 'desk', app: null, sel: null, session: null, dir: false, down: false,
     held: null, power: false, later: (record.later || []).filter(x => x.day > day), strikes: record.strikes || 0, done: 0, log: [], tickets: [], visitors: [], notes: [], nid: 1, sounds: [], said: 0, end: null, paused: false, dirty: true, bags: {}, okNext: false, quiet: 0, extra: record.extra || 0, lastCall: false, hurry: false, first: 0,
-    pile: [], bench: [{ phase: 'empty' }, { phase: 'empty' }], heldPc: null, imaged: 0, stock: DAYS[day].pile ? 1 : null, blinked: false, told: false, chat: [], chatWith: null, toast: null };
+    pile: [], bench: [{ phase: 'empty' }, { phase: 'empty' }], heldPc: null, imaged: 0, heldBox: null, inv: { ...SHELF },
+    stock: DAYS[day].pile ? 1 : record.stock ?? PCS,   // finished computers: week 1 uses up a full stack, later weeks get 1 each morning plus what you image
+    blinked: false, told: false, chat: [], chatWith: null, toast: null };
   // Today's people: anyone due back about their cookies, then a random pick of the rest.
   const later = (record.later || []).filter(x => x.day === day), due = later.map(x => x.name);
   S.staff = [...USERS.filter(u => due.includes(u.name)), ...shuffle(S, USERS.filter(u => !due.includes(u.name)))].slice(0, CFG.staff);
@@ -521,15 +529,17 @@ export const act = {
     if (count && place) { credit(S); return note(S, `Shipped ${listOf(o.got)}. ${o.from} is pleased.`, 'good'); }
     strike(S, place ? `Shipped ${listOf(o.got)}. ${o.from} asked for ${listOf(o.want)}.` : `Shipped ${o.from}'s order to ${m.pick}. It was for ${o.addr}.`);
   },
-  shelf(S, item) {
+  shelf(S, arg) {
+    const [item, box] = String(arg).split('-');
     if (item === 'power') { S.power = !S.power; return sound(S, 'click'); }   // small enough to carry along with something else
     if (item === 'computer' && S.stock === 0 && S.held !== 'computer') return note(S, 'No finished computers on the shelf. Image one first.');
     putBack(S); S.held = S.held === item ? null : item; sound(S, 'click');
+    if (typeof S.inv[item] === 'string') S.heldBox = S.inv[item].includes(box) ? box : S.inv[item].at(-1);   // the box itself gives the front one
   },
   // Imaging: pile, station, F12, then one screen per step (SCREENS in data.js), finish.
   pile(S) { if (S.heldPc) { putBack(S); S.held = null; } else if (S.pile.length) { S.heldPc = S.pile.pop(); S.held = 'oldpc'; } sound(S, 'click'); },
   place(S, i) {
-    if (!S.heldPc) return note(S, S.pile.length ? 'Take a computer from the pile first.' : 'The pile is empty.');
+    if (!S.heldPc) return note(S, S.pile.length ? 'Take a computer out of the box first.' : 'The box is empty.');
     if (S.bench[i].phase !== 'empty') return;
     S.bench[i] = { phase: 'placed', pc: S.heldPc, step: 0, p: 0, err: '' }; S.heldPc = null; S.held = null; sound(S, 'click');
   },
@@ -537,7 +547,7 @@ export const act = {
   aside(S, i) {
     const b = S.bench[i]; if (b.phase !== 'placed') return; S.bench[i] = { phase: 'empty' };
     if (b.pc.hold) { note(S, `${b.pc.tag} set aside for Legal.`, 'good'); credit(S, true); }
-    else { S.pile.unshift(b.pc); note(S, 'Legal does not want that one. It went back on the pile.'); }
+    else { S.pile.unshift(b.pc); note(S, 'Legal does not want that one. It went back in the box.'); }
   },
   step(S, arg) {
     const [i, id] = String(arg).split('-'), b = S.bench[i]; if (b.phase !== 'idle' || !SCREENS[b.step].some(o => o[0] === id)) return;
@@ -554,8 +564,9 @@ export const act = {
     if (S.heldPc && !cable) { v.say = `That one still says floor 9 on it. I will wait for the ${thing(t)}.`; return; }
     if (!cable && S.held !== t.item) { const got = ITEMS[S.held].toLowerCase(); v.mad = true; v.say = `That is a ${got}. I need a ${thing(t)}.`; return strike(S, `Tried to give ${t.user.name} a ${got} instead of a ${thing(t)}.`); }
     if (both && !S.power) { v.say = pc ? 'Does it run on hope? I need a power cable too.' : 'It is a very nice black rectangle. I need a power cable too.'; return; }
-    if (pc && S.stock) S.stock--;
-    if (both || cable) S.power = false;
+    if (pc && S.stock > (DAYS[S.day].pile ? 0 : 1)) S.stock--;
+    if (both || cable) { used(S, 'power'); S.power = false; }
+    if (!pc && !cable) used(S, t.item);
     if (!cable) S.held = null; t.visit = 'served'; v.gone = 2.2;
     if (t.valid) { v.say = 'Oh, it works already? Great. Bye.'; resolve(S, t); }
     else { v.say = 'Wow, that easy? I will tell everyone.'; fail(S, t, `Gave ${t.user.name} a ${thing(t)} that Bridget never approved.`); }

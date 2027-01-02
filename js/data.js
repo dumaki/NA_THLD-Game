@@ -380,7 +380,7 @@ export const MEMOS = [
   { from: 'Bridget Fiddle, Director of IT', face: 'bridget', subject: `Day 6: about that pile`, body: [
     `Great news! Corporate loved last week so much that full shifts are forever now. I may have said it was your idea. Also, there's a pile of old computers in storage that the boys were supposed to do in March. Finished ones go on the shelf, and that shelf is now our only supply. I need 15 tasks today, and at least 3 must be computers.`,
     `Anything people sent over the weekend is already in your queue. Its SLA starts at 9:00.`],
-    fresh: 'New: imaging. In storage, take a computer off the pile and put it on a station. Press F12 for Options and pick PXE Boot, then Reinstall OS, then Reseal, which shuts it down ready to hand over. Each one takes a while, so go do tickets in between.' },
+    fresh: 'New: imaging. In storage, take a computer out of the box under the table and put it on a station. Press F12 for Options and pick PXE Boot, then Reinstall OS, then Reseal, which shuts it down ready to hand over. Each one takes a while, so go do tickets in between.' },
   { from: 'Brooke, Human Resources', face: 'brooke', subject: `Day 7: please stop erasing the evidence`, body: [
     `Hi again! Legal is upset, because somebody keeps wiping computers they need for court. I told them you didn't know, and that you have an honest face. I have never seen your face. Corporate would like 17 tasks today, at least 4 of them computers. You're doing fine.`],
     fresh: 'New: read the sticker before you wipe a computer. If it is a legal hold, press Set aside. That counts as a finished computer. Wiping one is a write-up.' },

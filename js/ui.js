@@ -1,5 +1,5 @@
 import { CFG, DAYS, ITEMS, USERS, MEMOS, FOUND, REVIEWS, FILES, SCREENS, CHATTER, HACKS, PRINTER, MANAGERS, TEAMS } from './data.js';
-import { newGame, tick, dispatch, fmt, ticket, live, open, visitor, handsFull, slaLeft, backLeft, met, benchWaiting, untaken, mail, inbox, unforwarded, listOf } from './game.js';
+import { newGame, tick, dispatch, fmt, ticket, live, open, visitor, handsFull, slaLeft, backLeft, met, benchWaiting, untaken, onShelf, SHELF, mail, inbox, unforwarded, listOf } from './game.js';
 
 const $ = id => document.getElementById(id);
 // Where each view sits, as [across, down] screens away, from the view you are in: the office is up from the desk, storage is to the left, like the computer room door.
@@ -13,7 +13,7 @@ let S, last = 0, muted = false, audio;
 /* ---------- saving: remembers the next day to play, in this browser only ---------- */
 const KEY = 'helpless-desk';
 const load = () => { try { const d = JSON.parse(localStorage.getItem(KEY)); return d?.v === 1 && DAYS[d.day] && Array.isArray(d.week) ? d : null; } catch { return null; } };
-const store = (day, week, record = {}) => { try { localStorage.setItem(KEY, JSON.stringify({ v: 1, day, week, strikes: record.strikes || 0, extra: record.extra || 0, later: record.later || [], spare: !!record.spare })); } catch {} };
+const store = (day, week, record = {}) => { try { localStorage.setItem(KEY, JSON.stringify({ v: 1, day, week, strikes: record.strikes || 0, extra: record.extra || 0, later: record.later || [], spare: !!record.spare, stock: record.stock })); } catch {} };
 const fresh = () => { const d = load(); return newGame(undefined, d?.day ?? 0, d?.week ?? [], d ?? {}); };
 
 /* ---------- monitor ---------- */
@@ -26,7 +26,7 @@ function monitor() {
   const on = !S.offline, chats = on && S.chat.filter(m => !m.read).length, idle = S.tickets.filter(t => on && t.status === 'open' && t.fixed && S.session + S.app !== t.id + 'remote');
   const unread = on && open(S).filter(t => untaken(S, t)).length, letters = on && inbox(S).filter(m => !m.read).length;
   return `<nav class="icons">${APPS.map(([id, n]) => btn('app', id, `<img src="art/icon-${id}.png" alt=""><span><u>${n[0]}</u>${n.slice(1)}</span>${id === 'tickets' && unread ? `<em class="${open(S).some(t => untaken(S, t) && !t.late && t.warned) ? 'hot' : ''}">${unread}</em>` : id === 'chat' && chats ? `<em>${chats}</em>` : id === 'email' && letters ? `<em>${letters}</em>` : id === 'remote' && idle.length ? `<em class="${idle.some(t => t.nagged) ? 'hot' : ''}">!</em>` : ''}`, S.app === id ? 'on' : '')).join('')}</nav>
-  ${S.app ? S.offline ? noInternet() : ({ tickets, remote, email, chat })[S.app]() : ''}${toast()}${handsFull(S) ? '<div class="hands"><img src="art/item-' + S.held + '.png" alt=""><p>Your hands are full. Hand this over, or put it back in storage, to use your computer.</p></div>' : ''}
+  ${S.app ? S.offline ? noInternet() : ({ tickets, remote, email, chat })[S.app]() : ''}${toast()}${handsFull(S) ? '<div class="hands"><p>Your hands are full. Hand this over, or put it back in storage, to use your computer.</p></div>' : ''}
   <footer><span>${DAYS[S.day].pile ? 'Tasks' : 'Tickets'} <b>${S.done} / ${DAYS[S.day].quota}</b></span>${DAYS[S.day].pile ? `<span>Computers <b>${S.imaged} / ${DAYS[S.day].image}</b></span>` : ''}<span>Write-ups <b class="${S.strikes ? 'bad' : ''}">${S.strikes} / ${CFG.strikes}</b></span>${met(S) || S.extra ? `<span>Favor <b>${S.extra % CFG.favor} / ${CFG.favor}</b>${S.extra >= CFG.favor ? ` (${Math.floor(S.extra / CFG.favor)} saved)` : ''}</span>` : ''}<time id="clock" class="${S.hurry && !met(S) ? 'hurry' : ''}">${fmt(S.clock)}</time></footer>`;
 }
 const letter = (m, foot) => `<section class="win letter"><header><b>${m.subject}</b></header><div class="body"><img src="art/face-${m.face}.png" alt=""><div><p class="from">From ${m.from}</p>${m.body.map(p => `<p>${p}</p>`).join('')}${m.fresh ? `<p class="fresh">${m.fresh}</p>` : ''}${foot}</div></div></section>`;
@@ -171,7 +171,6 @@ function render() {
   $('screen').innerHTML = monitor();
   const sc2 = document.querySelector('#screen .queue'); if (sc2 && sc && S.phase === 'day') sc2.scrollTop = sc;
   const ms = document.querySelector('.msgs'); if (ms) ms.scrollTop = ms.scrollHeight;
-  for (const b of document.querySelectorAll('[data-item]')) { b.classList.toggle('out', b.dataset.item === 'power' ? S.power : S.held === b.dataset.item); b.disabled = S.phase !== 'day'; }
   const v = visitor(S), t = v && ticket(S, v.id);
   $('visitor').hidden = !v;
   if (v) {
@@ -181,17 +180,18 @@ function render() {
     const src = `art/${staffPic(t.user)}.png`; if ($('vimg').getAttribute('src') !== src) $('vimg').src = src;
     $('vimg').alt = t.user.name; $('bubble').textContent = v.say || `Hi, ${t.user.name.split(' ')[0]} from ${t.user.dept}. I'm here for my ${ITEMS[t.item].toLowerCase()}${t.cable ? ' and power cable' : ''}.`;
   }
-  $('hands').classList.toggle('busy', handsFull(S));
-  $('held').hidden = !S.held && !S.power; if (S.held || S.power) { $('himg').src = `art/item-${S.held || 'power'}.png`; $('hname').textContent = 'Holding: ' + [S.heldPc ? `old computer ${S.heldPc.tag}` : S.held && ITEMS[S.held].toLowerCase(), S.power && 'power cable'].filter(Boolean).join(' and '); }
+  $('hands').classList.toggle('busy', !!S.held || S.power);
+  const big = S.heldPc ? 'computer' : S.held, pair = S.power && big;
+  $('held').hidden = !big && !S.power; $('hname').textContent = S.heldPc ? `Old computer ${S.heldPc.tag}` : '';
+  for (const h of document.querySelectorAll('.held')) { const k = h.id.slice(2); h.hidden = !(k === big || k === 'power' && S.power); h.classList.toggle('computer', k === 'computer' && !!pair); h.classList.toggle('pcpower', k === 'power' && pair === 'computer'); h.classList.toggle('monpower', k === 'power' && !!pair && pair !== 'computer'); }
   storage();
   $('notes').innerHTML = S.notes.map(n => `<p class="${n.kind}">${n.face ? `<img src="art/face-${n.face}.png" alt="">` : ''}<span>${esc(n.text)}</span></p>`).join('');
-  $('notes').className = S.view === 'storage' ? 'high' : '';
   $('pause').hidden = !S.paused;
   $('edges').hidden = S.phase !== 'day';
   $('today').textContent = `Today: ${DAYS[S.day].quota} ${DAYS[S.day].pile ? 'tasks' : 'tickets'}`; $('rules').textContent = DAYS[S.day].rules;
   $('found').hidden = !FOUND[S.day] || S.phase === 'title'; $('found').textContent = FOUND[S.day] ?? '';
   const nag = open(S).some(t => t.fixed ? t.nagged && !t.reported : untaken(S, t) && t.warned && !t.late);
-  $('goU').hidden = S.view === 'office'; $('goL').hidden = S.view === 'storage'; $('goR').hidden = S.view === 'desk';
+  $('goU').hidden = S.view === 'office'; $('goU').classList.toggle('high', S.view === 'storage'); $('goL').hidden = S.view === 'storage'; $('goR').hidden = S.view === 'desk';
   $('goR').firstElementChild.textContent = S.view === 'office' ? '\u25BC' : '\u25B6'; $('goR').lastElementChild.textContent = nag ? 'Desk: hurry' : 'Desk'; $('goL').lastElementChild.textContent = benchWaiting(S) ? 'Storage: ready' : 'Storage';
   for (const [id, [x, y]] of Object.entries(PLACE[S.view])) {
     const el = $('v-' + id);   // only the view you leave and the one you reach slide
@@ -201,21 +201,28 @@ function render() {
   was = S.view;
   if (key && !document.activeElement?.dataset?.act) [...document.querySelectorAll('[data-act]')].find(b => b.dataset.act === key[0] && (b.dataset.arg ?? '') === (key[1] ?? ''))?.focus({ preventScroll: true });
 }
+const SINK = { headset: [0, 13, 27], mouse: [0, 7, 14], power: [0, 9, 18] };   // how far a box's contents sink at 9, 6 and 3 left
 function storage() {
   const on = !!DAYS[S.day].pile, live = S.phase === 'day';
-  $('imaging').hidden = !on; $('stock').hidden = !on; if (!on) return;
-  $('stock').textContent = `${S.stock - (S.held === 'computer' ? 1 : 0)} ready`;
-  $('pile').disabled = !live; $('pile').classList.toggle('out', !S.pile.length); $('left').textContent = S.pile.length ? `${S.pile.length} left` : 'All gone';
+  // A taken piece turns invisible; while you hold it, its place still takes it back.
+  const piece = (el, there, k) => { el.classList.toggle('gone', !there); el.disabled = !live || !there && S.held !== k; };
+  for (const k of ['monitor', 'keyboard']) { const left = onShelf(S, k); for (const c of SHELF[k]) { const el = $(k[0] + '-' + c); piece(el, left.includes(c), k); el.classList.toggle('top', c === left.at(-1)); } }
+  for (const k in SINK) { const n = onShelf(S, k), i = $('in-' + k); i.hidden = !n; $('b-' + k).disabled = !live; if (n) i.style.transform = `translateY(${SINK[k][2 - Math.floor((n - 1) / 3)]}px)`; }
+  const pcs = onShelf(S, 'computer'); [...'abcdefgh'].forEach((c, i) => { const el = $('p-' + c); piece(el, i < pcs, i === pcs ? 'computer' : 0); el.classList.toggle('top', i === pcs - 1); });
+  $('b-keyboard').disabled = !live; $('imaging').hidden = $('oldbox').hidden = !on;
+  S.bench.forEach((b, i) => { $('d-' + i).hidden = b.phase === 'empty'; $('t-' + i).hidden = b.phase !== 'done'; });
+  if (!on) return;
+  const old = Math.min(S.pile.length, 8); [...'abcdefgh'].forEach((c, i) => { $('o-' + c).hidden = i >= old; $('o-' + c).classList.toggle('top', i === old - 1); });
+  $('pile').disabled = !live; $('left').textContent = S.pile.length ? `${S.pile.length} left` : 'All gone';
   S.bench.forEach((b, i) => {
-    $('bench' + i).classList.toggle('red', b.phase === 'flash');
-    const sticker = b.pc ? `<p class="tag">${b.pc.tag} <mark>${b.pc.sticker}</mark></p>` : '';
-    $('bench' + i).innerHTML = `<h3>Station ${i + 1}</h3>` + (
-      b.phase === 'empty' ? `<p>No computer</p>${btn('place', i, 'Put computer here', S.heldPc ? 'go' : '')}` :
+    const sticker = b.pc ? `<p class="tag">${b.pc.tag} <mark>${b.pc.sticker}</mark></p>` : '', task = () => SCREENS[b.step].find(o => o[2])[2];
+    const mini = b.phase === 'empty' ? `<button class="mini ${S.heldPc ? 'go' : ''}" data-act="place" data-arg="${i}">${S.heldPc ? 'Put it here' : `Station ${i + 1}<br>No computer`}</button>` :
+      `<div class="mini ${b.phase === 'flash' ? 'red' : ''}">${b.phase === 'run' ? `<span>${task()}</span><div class="bar"><i id="bar${i}" style="width:${b.p * 100}%"></i></div>` : b.phase === 'flash' ? 'No device' : b.phase === 'done' ? 'Shut down' : b.pc.tag}</div>`;
+    $('bench' + i).innerHTML = mini + (b.phase === 'empty' || b.phase === 'run' ? '' : `<div class="bench ${b.phase === 'flash' ? 'red' : ''}"><h3>Station ${i + 1}</h3>` + (
       b.phase === 'placed' ? `${sticker}<p class="two">${btn('f12', i, 'F12 for Options', 'go')}${DAYS[S.day].holds ? btn('aside', i, 'Set aside') : ''}</p>` :
-      b.phase === 'run' ? `${sticker}<p>${SCREENS[b.step].find(o => o[2])[2]}</p><div class="bar"><i id="bar${i}" style="width:${b.p * 100}%"></i></div>` :
       b.phase === 'flash' ? `<p class="nodev">${b.err}</p>` :
       b.phase === 'done' ? `<p>Shut down and ready to hand over. Slightly sad.</p>${btn('finishPc', i, 'Put on shelf', 'go')}` :
-      `${sticker}${b.err ? `<p class="err">${b.err}</p>` : b.found && b.step === 1 ? `<p class="found">Found: ${b.found}</p>` : ''}<p class="three">${SCREENS[b.step].map(o => btn('step', `${i}-${o[0]}`, o[1])).join('')}</p>`);
+      `${sticker}${b.err ? `<p class="err">${b.err}</p>` : b.found && b.step === 1 ? `<p class="found">Found: ${b.found}</p>` : ''}<p class="three">${SCREENS[b.step].map(o => btn('step', `${i}-${o[0]}`, o[1])).join('')}</p>`) + '</div>');
   });
 }
 function turn(view) { S.paused || dispatch(S, 'view', view); }
@@ -301,7 +308,7 @@ document.addEventListener('click', e => {
   const b = slow ? under() : e.target.closest('[data-act]'); if (!b || b.disabled) return;
   try { audio ??= new AudioContext(); } catch {}
   const { act: a, arg } = b.dataset;
-  if (a === 'next') { const d = +arg, week = d % 5 ? S.week : []; const record = S.end.result === 'pass' && d > S.day ? { strikes: S.strikes, extra: S.extra, later: S.later.filter(x => x.day >= d), spare: S.spare } : {}; S = newGame(undefined, d, week, record); S.phase = 'memo'; store(d, week, record); }
+  if (a === 'next') { const d = +arg, week = d % 5 ? S.week : []; const record = S.end.result === 'pass' && d > S.day ? { strikes: S.strikes, extra: S.extra, later: S.later.filter(x => x.day >= d), spare: S.spare, stock: S.stock } : {}; S = newGame(undefined, d, week, record); S.phase = 'memo'; store(d, week, record); }
   else if (a === 'jump') { S = newGame(undefined, +arg); S.phase = 'memo'; }
   else if (a === 'turn') turn(arg);
   else if (a === 'mute') { muted = !muted; b.textContent = muted ? 'Sound off' : 'Sound on'; }
@@ -360,7 +367,7 @@ function frame(now) {
 // Load art that first appears mid-game, so nothing pops in late.
 // The men on the staff list (art 1 and 3) have their own picture, art/man-<first name>.png, and a separate mouth for their mood. Women still use the stand-ins.
 const staffPic = u => (u.art % 2 ? 'man-' : 'woman-') + u.name.split(' ')[0].toLowerCase();
-function preload() { for (const n of [...['brett', 'toshi', 'kenny', 'darius', 'bridget', 'brooke', 'sherman'].map(f => 'face-' + f), ...['', 'woman-'].flatMap(w => ['neutral', 'annoyed', 'happy'].map(m => `mouth-${w}${m}`)), ...USERS.map(staffPic), 'item-oldpc', 'pile-computers', 'pc-drive', 'pc-folder', 'pc-trash', 'pc-update', 'pc-tasks', 'pc-browser']) (preload.kept ??= []).push(Object.assign(new Image(), { src: `art/${n}.png` })); }
-function boot(d) { S = d?.S?.v === 15 ? d.S : fresh(); if (d?.S && S.phase === 'day') S.paused = true; S.dirty = true; fit(); render(); preload(); window.__game = { lag, song, sad, clips: CLIPS, get audio() { return audio; }, get S() { return S; }, go: (d, seed) => { S = newGame(seed, d); }, tick: s => { for (let i = 0; i < s * 10; i++) tick(S, .1); } }; requestAnimationFrame(frame); }
+function preload() { for (const n of [...['brett', 'toshi', 'kenny', 'darius', 'bridget', 'brooke', 'sherman'].map(f => 'face-' + f), ...['', 'woman-'].flatMap(w => ['neutral', 'annoyed', 'happy'].map(m => `mouth-${w}${m}`)), ...USERS.map(staffPic), 'pc-drive', 'pc-folder', 'pc-trash', 'pc-update', 'pc-tasks', 'pc-browser']) (preload.kept ??= []).push(Object.assign(new Image(), { src: `art/${n}.png` })); }
+function boot(d) { S = d?.S?.v === 16 ? d.S : fresh(); if (d?.S && S.phase === 'day') S.paused = true; S.dirty = true; fit(); render(); preload(); window.__game = { lag, song, sad, clips: CLIPS, get audio() { return audio; }, get S() { return S; }, go: (d, seed) => { S = newGame(seed, d); }, tick: s => { for (let i = 0; i < s * 10; i++) tick(S, .1); } }; requestAnimationFrame(frame); }
 const hot = window.claude?.hot; hot?.snapshot?.(() => ({ S: { ...S, sounds: [] } }));
 hot?.ready ? hot.ready(boot) : boot(hot?.data);
